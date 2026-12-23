@@ -15,25 +15,35 @@ import {
 import {
   addGroupOrderItem,
   addToCart,
+  applyPromoCode,
   cancelOrder,
   clearCart,
   CommerceError,
+  createAddress,
   createGroupOrder,
+  deleteAddress,
   getContextualSuggestions,
+  getFeaturedSections,
   getGroupOrder,
   getMenu,
   getOrderById,
   getUserMemory,
   importGroupOrderToCart,
+  listAddresses,
   listCitiesAndCuisines,
+  listOffers,
   listOrders,
   orderEvents,
   placeOrder,
   previewOrder,
+  removePromoCode,
   searchRestaurants,
+  setDefaultAddress,
   updateCartItemQuantity,
   viewCart,
+  type SortOption,
 } from './commerce.js';
+import { createRateLimiter, requestLogger, securityHeaders } from './middleware.js';
 import { mountMcpEndpoint } from './mcp.js';
 import {
   clearChatHistory,
@@ -66,6 +76,13 @@ const PROJECT_ROOT = path.resolve(__dirname, '..');
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));
+app.use(securityHeaders);
+app.use(requestLogger);
+
+const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: 'auth' });
+const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 600, keyPrefix: 'api' });
+app.use('/api/auth', authLimiter);
+app.use('/api', apiLimiter);
 
 // Ensure DB is initialized and seeded at startup
 getDb();
@@ -426,6 +443,7 @@ app.put('/api/profile', requireAuth, (req, res) => {
   try {
     const schema = z.object({
       name: z.string().min(1).max(80).optional(),
+      phone: z.string().max(24).optional(),
       city: z.string().optional(),
       address: z.string().min(3).max(300).optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
@@ -443,14 +461,16 @@ app.put('/api/profile', requireAuth, (req, res) => {
     const nextAddress = data.address?.trim() || (cityKey !== current.city ? coords.address : current.address);
     const nextAllergens = data.allergens ? normalizeAllergenList(data.allergens) : current.allergens;
     const nextLang = data.language && LANGUAGE_CODES.has(data.language) ? data.language : (current.language ?? 'en');
+    const nextPhone = data.phone !== undefined ? data.phone.trim() : (current.phone ?? '');
 
     const db = getDb();
     db.prepare(`
       UPDATE users
-      SET name = ?, city = ?, address = ?, lat = ?, lng = ?, diet = ?, allergens_json = ?, budget = ?, language = ?
+      SET name = ?, phone = ?, city = ?, address = ?, lat = ?, lng = ?, diet = ?, allergens_json = ?, budget = ?, language = ?
       WHERE id = ?
     `).run(
       data.name?.trim() || current.name,
+      nextPhone,
       cityKey,
       nextAddress,
       coords.lat,
@@ -469,10 +489,65 @@ app.put('/api/profile', requireAuth, (req, res) => {
   }
 });
 
+// ---------- Addresses & Offers ----------
+app.get('/api/addresses', requireAuth, (req, res) => {
+  res.json({ addresses: listAddresses(req.user!) });
+});
+
+app.post('/api/addresses', requireAuth, (req, res) => {
+  try {
+    const schema = z.object({
+      label: z.string().min(1).max(30),
+      address: z.string().min(5).max(300),
+      city: z.string().min(1),
+      set_default: z.boolean().optional(),
+    });
+    const data = schema.parse(req.body);
+    const addresses = createAddress(req.user!, data);
+    const updatedUser = getUserById(req.user!.id)!;
+    res.status(201).json({ addresses, user: updatedUser });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/addresses/:id/default', requireAuth, (req, res) => {
+  try {
+    const addresses = setDefaultAddress(req.user!, String(req.params.id));
+    const updatedUser = getUserById(req.user!.id)!;
+    res.json({ addresses, user: updatedUser });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.delete('/api/addresses/:id', requireAuth, (req, res) => {
+  try {
+    const addresses = deleteAddress(req.user!, String(req.params.id));
+    res.json({ addresses });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.get('/api/offers', (_req, res) => {
+  res.json({ offers: listOffers() });
+});
+
 // ---------- Commerce REST API (M2) ----------
+app.get('/api/restaurants/featured', requireAuth, (req, res) => {
+  try {
+    res.json(getFeaturedSections(req.user!));
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
 app.get('/api/restaurants', requireAuth, (req, res) => {
   try {
     const q = req.query;
+    const allowedSorts = new Set(['relevance', 'rating', 'delivery_time', 'price_asc', 'price_desc']);
+    const sort = typeof q.sort === 'string' && allowedSorts.has(q.sort) ? (q.sort as SortOption) : 'relevance';
     const restaurants = searchRestaurants(req.user!, {
       query: typeof q.q === 'string' ? q.q : undefined,
       city: typeof q.city === 'string' ? q.city : undefined,
@@ -486,6 +561,7 @@ app.get('/api/restaurants', requireAuth, (req, res) => {
       max_spice_level: q.max_spice ? Number(q.max_spice) : undefined,
       open_only: q.open_only === 'true',
       include_top_dishes: q.include_dishes === 'true',
+      sort,
       limit: q.limit ? Number(q.limit) : 40,
     });
     res.json({ count: restaurants.length, restaurants });
@@ -546,6 +622,20 @@ app.delete('/api/cart', requireAuth, (req, res) => {
   res.json({ cart: clearCart(req.user!) });
 });
 
+app.post('/api/cart/promo', requireAuth, (req, res) => {
+  try {
+    const schema = z.object({ code: z.string().min(1).max(32) });
+    const data = schema.parse(req.body);
+    res.json({ cart: applyPromoCode(req.user!, data.code) });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.delete('/api/cart/promo', requireAuth, (req, res) => {
+  res.json({ cart: removePromoCode(req.user!) });
+});
+
 app.post('/api/orders/preview', requireAuth, (req, res) => {
   try {
     const preview = previewOrder(req.user!);
@@ -560,6 +650,7 @@ app.post('/api/orders', requireAuth, (req, res) => {
     const schema = z.object({
       confirmation_id: z.string().min(1),
       high_value_confirmed: z.boolean().optional(),
+      payment_method: z.enum(['UPI_DEMO', 'CARD_DEMO', 'COD_DEMO']).optional(),
       special_instructions: z.string().max(200).optional(),
     });
     const data = schema.parse(req.body);

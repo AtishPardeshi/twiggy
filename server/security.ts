@@ -261,15 +261,48 @@ export function estimateEtaMinutes(
   };
 }
 
-export function computeOrderPricing(subtotal: number): PricingBreakdown {
+export function computeOrderPricing(
+  subtotal: number,
+  promo?: {
+    code: string;
+    discount_type: 'percent' | 'flat' | 'free_delivery';
+    discount_value: number;
+    max_discount: number;
+    min_order: number;
+  } | null,
+): PricingBreakdown {
   if (subtotal <= 0) {
-    return { subtotal: 0, delivery_fee: 0, platform_fee: 0, gst: 0, total: 0 };
+    return {
+      subtotal: 0,
+      discount: 0,
+      promo_code: null,
+      delivery_fee: 0,
+      platform_fee: 0,
+      gst: 0,
+      total: 0,
+    };
   }
-  const delivery_fee = subtotal >= 499 ? 0 : 25;
+  let delivery_fee = subtotal >= 499 ? 0 : 25;
+  let discount = 0;
+  let appliedCode: string | null = null;
+
+  if (promo && subtotal >= promo.min_order) {
+    appliedCode = promo.code;
+    if (promo.discount_type === 'free_delivery') {
+      delivery_fee = 0;
+    } else if (promo.discount_type === 'flat') {
+      discount = Math.min(subtotal, Math.round(promo.discount_value));
+    } else if (promo.discount_type === 'percent') {
+      const raw = Math.round((subtotal * promo.discount_value) / 100);
+      discount = Math.min(subtotal, promo.max_discount > 0 ? Math.min(raw, promo.max_discount) : raw);
+    }
+  }
+
   const platform_fee = 5;
-  const gst = Math.round(subtotal * 0.05);
-  const total = subtotal + delivery_fee + platform_fee + gst;
-  return { subtotal, delivery_fee, platform_fee, gst, total };
+  const taxable = Math.max(0, subtotal - discount);
+  const gst = Math.round(taxable * 0.05);
+  const total = Math.max(0, taxable + delivery_fee + platform_fee + gst);
+  return { subtotal, discount, promo_code: appliedCode, delivery_fee, platform_fee, gst, total };
 }
 
 export function hashCart(restaurantId: string | null, items: Pick<CartItemView, 'dish_id' | 'quantity' | 'unit_price'>[]): string {

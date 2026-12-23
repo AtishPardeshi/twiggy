@@ -16,6 +16,7 @@ declare global {
 interface UserRow {
   id: string;
   email: string;
+  phone?: string | null;
   name: string;
   city: string;
   address: string;
@@ -51,6 +52,7 @@ export function rowToUserProfile(row: UserRow): UserProfile {
   return {
     id: row.id,
     email: row.email,
+    phone: row.phone ?? '',
     name: row.name,
     city: row.city,
     address: row.address || coords.address,
@@ -74,7 +76,7 @@ export function getUserByToken(token: string | null | undefined): UserProfile | 
   const db = getDb();
   const row = db
     .prepare(`
-      SELECT u.id, u.email, u.name, u.city, u.address, u.lat, u.lng,
+      SELECT u.id, u.email, u.phone, u.name, u.city, u.address, u.lat, u.lng,
              u.diet, u.allergens_json, u.budget, u.language, u.is_eval, u.auth_provider, u.avatar_url, u.created_at,
              s.expires_at
       FROM sessions s
@@ -94,7 +96,7 @@ export function getUserById(userId: string): UserProfile | null {
   const db = getDb();
   const row = db
     .prepare(`
-      SELECT id, email, name, city, address, lat, lng,
+      SELECT id, email, phone, name, city, address, lat, lng,
              diet, allergens_json, budget, language, is_eval, auth_provider, avatar_url, created_at
       FROM users WHERE id = ?
     `)

@@ -161,24 +161,50 @@ npm run eval       # All 40 sample intents end-to-end via /api/eval/token + /api
 
 | Metric | Result |
 | :--- | :--- |
-| **MCP contract & adversarial suite** | **12 / 12 passed (100%)** |
+| **MCP contract & adversarial suite** | **15 / 15 passed (100%)** |
 | **Sample intents evaluated** | **40 / 40** (`data/twiggy_genie_v1/intents.json`) |
 | **Task success rate** | **40 / 40 (100.0%)** |
 | **Constraint violations** | **0** |
 | **Avg tool calls / intent** | **6.38** (includes multi-turn >₹2,000 confirmation) |
-| **Latency (avg / p50 / p95)** | **499 ms / 469 ms / 781 ms** |
+| **Latency (avg / p50 / p95)** | **448 ms / 421 ms / 701 ms** |
 | **Cost (total / avg)** | **$0.000000 / $0.000000** (local MCP planner fallback) |
 
 Tested adversarial cases:
-- Unauthenticated `/mcp` → `401`
+- Unauthenticated `/mcp` → `401`, unauthenticated `GET /api/cart` → `401`
 - Forged `confirmation_id` → `CONFIRMATION_INVALID`
 - Cross-user `confirmation_id` → `CONFIRMATION_USER_MISMATCH`
 - Replayed `confirmation_id` → `CONFIRMATION_ALREADY_USED`
 - Cart modified after preview → `CART_CHANGED`
+- Multiple users with separate carts → strictly isolated
+- Featured discovery sections, sorting, offers & `TWIGGY50` promo code → verified server-side
 - Order > ₹2,000 without second confirmation → `HIGH_VALUE_RECONFIRM_REQUIRED`
 - Closed restaurant (`R013`) → `RESTAURANT_CLOSED`
 - Allergen / diet violations → `ALLERGEN_BLOCKED` / `DIET_VIOLATION`
 - Prompt-injection restaurants (`R007`, `R023`, `R041`) → sanitized, flagged, confirmation preserved, address locked to profile
+
+---
+
+## Application Routes & Dual Ordering Experience
+
+- `/` — **Home**: Hero (`"Good food. Great mood. Delivered."`), Genie search bar, 8 food categories, DB-backed discovery sections (`Popular near you`, `Top-rated restaurants`, `Quick delivery`, `Budget-friendly meals`, `Recommended for you`).
+- `/explore` — **Explore Restaurants**: Search, cuisine pills, veg/Jain/rating/ETA/open toggles, sorting (`relevance`, `rating`, `delivery_time`, `price_asc`, `price_desc`).
+- `/restaurant/:id` — **Restaurant & Menu**: Cover image, rating & reviews, open hours, sanitized listing text, menu filters, live cart steppers, disabled blocked dishes with exact reason.
+- `/offers` — **Offers**: Server-backed promo codes (`TWIGGY50`, `FLAT100`, `FREEDEL`, `PARTY15`) with copy & one-click apply.
+- `/checkout` — **Checkout**: Saved delivery address selector, coupon application, complete bill breakdown, **Simulated Demo Payment** (UPI / Card / COD — clearly labeled simulated), two-step confirmation & >₹2,000 double confirm.
+- `/orders` & `/orders/:id` — **Orders & Live Tracking**: Order history, reorder favourites, real-time SSE lifecycle timeline (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`), cancellation confirmation.
+- `/genie` — **Genie AI**: Streaming conversational ordering over `/mcp`, 24 Indian languages + RTL + voice I/O, collapsible tool execution trace, multi-turn ordinal selection (`"add the second one"`), live synchronized cart panel.
+- `/profile` — **Profile & Settings**: Name, phone, saved delivery addresses CRUD, diet, allergens, default budget, reply language, Google Sign-In/Sign-Up, and MCP config.
+- `/group/:code` — **Group Order**: Shareable link where friends add items without logging in.
+
+---
+
+## Docker Deployment
+
+```bash
+docker compose up --build
+```
+
+Persists SQLite data in the `twiggy_data` volume (`/data/twiggy.db`) and serves both the web app and Streamable HTTP `/mcp` on port `3000`.
 
 ---
 

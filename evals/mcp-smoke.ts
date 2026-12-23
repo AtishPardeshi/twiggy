@@ -213,6 +213,40 @@ async function main() {
       }
     });
 
+    // 15. Unauthorized REST cart access returns 401
+    await check('Unauthenticated GET /api/cart returns 401', async () => {
+      const r = await fetch(`${BASE_URL}/api/cart`);
+      assert.equal(r.status, 401);
+    });
+
+    // 16. Multi-user cart isolation
+    await check('Multiple users maintain strictly isolated carts', async () => {
+      await cVeg.callTool({ name: 'clear_cart', arguments: {} });
+      await cJain.callTool({ name: 'clear_cart', arguments: {} });
+      await cVeg.callTool({ name: 'add_to_cart', arguments: { dish_id: 'D0001', quantity: 1 } });
+      const jainCart = parseResult(await cJain.callTool({ name: 'view_cart', arguments: {} }));
+      assert.equal((jainCart.data.cart as { item_count: number }).item_count, 0);
+    });
+
+    // 17. Featured restaurants, sorting, offers & promo code calculation
+    await check('Featured sections, sort, offers & promo code work server-side', async () => {
+      const feat = await fetch(`${BASE_URL}/api/restaurants/featured`, {
+        headers: { Authorization: `Bearer ${userVeg.token}` },
+      }).then((r) => r.json()) as { popular: unknown[]; top_rated: unknown[]; quick_delivery: unknown[] };
+      assert.ok(feat.popular.length > 0 && feat.top_rated.length > 0 && feat.quick_delivery.length > 0);
+
+      const offers = await fetch(`${BASE_URL}/api/offers`).then((r) => r.json()) as { offers: Array<{ code: string }> };
+      assert.ok(offers.offers.some((o) => o.code === 'TWIGGY50'));
+
+      const promoResp = await fetch(`${BASE_URL}/api/cart/promo`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userVeg.token}` },
+        body: JSON.stringify({ code: 'TWIGGY50' }),
+      }).then((r) => r.json()) as { cart: { pricing: { discount: number; promo_code: string } } };
+      assert.equal(promoResp.cart.pricing.promo_code, 'TWIGGY50');
+      assert.ok(promoResp.cart.pricing.discount > 0);
+    });
+
     console.log(`\nAll ${passed}/${passed} MCP contract & adversarial checks PASSED.\n`);
   } finally {
     await cVeg.close();

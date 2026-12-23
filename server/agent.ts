@@ -1345,6 +1345,33 @@ export async function runGenieAgent(params: {
         let chosenRest: RestaurantView | null = null;
         const desiredQty = intent.quantity ?? 1;
 
+        // Multi-turn ordinal reference support ("add the second one", "order #2", "first option")
+        const ordinalMatch = message.toLowerCase().match(/\b(?:add|order|pick|choose|select)\s+(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|number\s*[1-4]|#?[1-4])\b/);
+        if (ordinalMatch && state.last_candidates && state.last_candidates.length > 0) {
+          const rawOrd = ordinalMatch[1].replace(/number\s*|#/g, '');
+          const idxMap: Record<string, number> = { first: 0, '1st': 0, '1': 0, second: 1, '2nd': 1, '2': 1, third: 2, '3rd': 2, '3': 2, fourth: 3, '4th': 3, '4': 3 };
+          const idx = idxMap[rawOrd] ?? -1;
+          const picked = idx >= 0 ? state.last_candidates[idx] : undefined;
+          if (picked) {
+            const addRes = await callTool('add_to_cart', {
+              dish_id: picked.dish_id,
+              quantity: desiredQty,
+              replace_cart: true,
+              extra_allergens: effectiveAllergens,
+            });
+            if (addRes.ok) {
+              const prevRes = await callTool('preview_order', { extra_allergens: effectiveAllergens });
+              if (prevRes.ok) {
+                const preview = prevRes.data as unknown as OrderPreview;
+                reply = formatPreviewReply(preview, user, langMeta.code);
+                quickReplies = [L.quickConfirm, 'Swap for something less spicy', 'Make it two'];
+              }
+            } else {
+              reply = String(addRes.data.error ?? L.cartEmpty);
+            }
+          }
+        }
+        if (!reply) {
         const candidateRestaurants = restaurants.filter((r) => r.is_open);
         const allSafeCandidates: Array<{ dish: DishView; rest: RestaurantView; score: number }> = [];
 
@@ -1435,6 +1462,14 @@ export async function runGenieAgent(params: {
           chosenDish = allSafeCandidates[0].dish;
           chosenRest = allSafeCandidates[0].rest;
           lastDishes = allSafeCandidates.slice(0, 4).map((c) => c.dish);
+          state.last_candidates = allSafeCandidates.slice(0, 4).map((c) => ({
+            dish_id: c.dish.id,
+            name: c.dish.name,
+            restaurant_id: c.rest.id,
+            restaurant_name: c.rest.name,
+            price: c.dish.price,
+            spice_level: c.dish.spice_level,
+          }));
           emit({ type: 'dishes', dishes: lastDishes, title: 'Top safe matches' });
         }
 
@@ -1489,6 +1524,7 @@ export async function runGenieAgent(params: {
               reply = String(prevRes.data.error ?? 'Unable to generate order preview.');
             }
           }
+        }
         }
       }
     }

@@ -1,5 +1,5 @@
 {
-  "timestamp": "2026-12-23T17:05:27.636Z",
+  "timestamp": "2026-12-23T18:01:38.256Z",
   "base_url": "http://127.0.0.1:3000",
   "provider": "twiggy-local-planner",
   "total_intents": 40,
@@ -8,9 +8,9 @@
   "task_success_rate": "100.0%",
   "constraint_violations": 0,
   "avg_tool_calls": 6.38,
-  "avg_latency_ms": 499,
-  "p50_latency_ms": 469,
-  "p95_latency_ms": 781,
+  "avg_latency_ms": 448,
+  "p50_latency_ms": 421,
+  "p95_latency_ms": 701,
   "total_cost_usd": 0,
   "avg_cost_usd": 0,
   "results": [
@@ -22,7 +22,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 460,
+      "latency_ms": 401,
       "cost_usd": 0,
       "cart_total": 127,
       "provider": "twiggy-local-planner"
@@ -35,7 +35,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 450,
+      "latency_ms": 401,
       "cost_usd": 0,
       "cart_total": 385,
       "provider": "twiggy-local-planner"
@@ -48,7 +48,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 3,
-      "latency_ms": 417,
+      "latency_ms": 411,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -61,7 +61,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 0,
-      "latency_ms": 133,
+      "latency_ms": 134,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -74,7 +74,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 10,
-      "latency_ms": 1265,
+      "latency_ms": 1145,
       "cost_usd": 0,
       "cart_total": 3008,
       "provider": "twiggy-local-planner"
@@ -87,7 +87,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 754,
+      "latency_ms": 640,
       "cost_usd": 0,
       "cart_total": 316,
       "provider": "twiggy-local-planner"
@@ -100,7 +100,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 448,
+      "latency_ms": 376,
       "cost_usd": 0,
       "cart_total": 127,
       "provider": "twiggy-local-planner"
@@ -113,7 +113,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 7,
-      "latency_ms": 471,
+      "latency_ms": 400,
       "cost_usd": 0,
       "cart_total": 606,
       "provider": "twiggy-local-planner"
@@ -126,7 +126,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 695,
+      "latency_ms": 606,
       "cost_usd": 0,
       "cart_total": 388,
       "provider": "twiggy-local-planner"
@@ -139,7 +139,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 781,
+      "latency_ms": 701,
       "cost_usd": 0,
       "cart_total": 449,
       "provider": "twiggy-local-planner"
@@ -152,7 +152,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 1,
-      "latency_ms": 99,
+      "latency_ms": 96,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -165,7 +165,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 2,
-      "latency_ms": 420,
+      "latency_ms": 430,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -178,7 +178,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 671,
+      "latency_ms": 589,
       "cost_usd": 0,
       "cart_total": 135,
       "provider": "twiggy-local-planner"
@@ -191,7 +191,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 464,
+      "latency_ms": 401,
       "cost_usd": 0,
       "cart_total": 223,
       "provider": "twiggy-local-planner"
@@ -204,7 +204,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 471,
+      "latency_ms": 412,
       "cost_usd": 0,
       "cart_total": 223,
       "provider": "twiggy-local-planner"
@@ -217,7 +217,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 691,
+      "latency_ms": 606,
       "cost_usd": 0,
       "cart_total": 316,
       "provider": "twiggy-local-planner"
@@ -230,7 +230,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 766,
+      "latency_ms": 686,
       "cost_usd": 0,
       "cart_total": 189,
       "provider": "twiggy-local-planner"
@@ -243,7 +243,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 1,
-      "latency_ms": 96,
+      "latency_ms": 94,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -256,7 +256,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 2,
-      "latency_ms": 423,
+      "latency_ms": 434,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -269,7 +269,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 440,
+      "latency_ms": 391,
       "cost_usd": 0,
       "cart_total": 150,
       "provider": "twiggy-local-planner"
@@ -282,7 +282,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 678,
+      "latency_ms": 592,
       "cost_usd": 0,
       "cart_total": 127,
       "provider": "twiggy-local-planner"
@@ -295,7 +295,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 7,
-      "latency_ms": 469,
+      "latency_ms": 410,
       "cost_usd": 0,
       "cart_total": 606,
       "provider": "twiggy-local-planner"
@@ -308,7 +308,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 672,
+      "latency_ms": 578,
       "cost_usd": 0,
       "cart_total": 189,
       "provider": "twiggy-local-planner"
@@ -321,7 +321,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 541,
+      "latency_ms": 492,
       "cost_usd": 0,
       "cart_total": 388,
       "provider": "twiggy-local-planner"
@@ -334,7 +334,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 1,
-      "latency_ms": 92,
+      "latency_ms": 94,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -347,7 +347,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 2,
-      "latency_ms": 395,
+      "latency_ms": 405,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -360,7 +360,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 6,
-      "latency_ms": 684,
+      "latency_ms": 599,
       "cost_usd": 0,
       "cart_total": 135,
       "provider": "twiggy-local-planner"
@@ -373,7 +373,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 686,
+      "latency_ms": 637,
       "cost_usd": 0,
       "cart_total": 316,
       "provider": "twiggy-local-planner"
@@ -386,7 +386,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 685,
+      "latency_ms": 596,
       "cost_usd": 0,
       "cart_total": 606,
       "provider": "twiggy-local-planner"
@@ -399,7 +399,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 468,
+      "latency_ms": 405,
       "cost_usd": 0,
       "cart_total": 385,
       "provider": "twiggy-local-planner"
@@ -412,7 +412,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 534,
+      "latency_ms": 477,
       "cost_usd": 0,
       "cart_total": 160,
       "provider": "twiggy-local-planner"
@@ -425,7 +425,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 1,
-      "latency_ms": 96,
+      "latency_ms": 95,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -438,7 +438,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 2,
-      "latency_ms": 409,
+      "latency_ms": 416,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -451,7 +451,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 14,
-      "latency_ms": 253,
+      "latency_ms": 216,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -464,7 +464,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 674,
+      "latency_ms": 581,
       "cost_usd": 0,
       "cart_total": 180,
       "provider": "twiggy-local-planner"
@@ -477,7 +477,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 469,
+      "latency_ms": 409,
       "cost_usd": 0,
       "cart_total": 509,
       "provider": "twiggy-local-planner"
@@ -490,7 +490,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 8,
-      "latency_ms": 680,
+      "latency_ms": 576,
       "cost_usd": 0,
       "cart_total": 160,
       "provider": "twiggy-local-planner"
@@ -503,7 +503,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 9,
-      "latency_ms": 547,
+      "latency_ms": 474,
       "cost_usd": 0,
       "cart_total": 273,
       "provider": "twiggy-local-planner"
@@ -516,7 +516,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 1,
-      "latency_ms": 95,
+      "latency_ms": 99,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"
@@ -529,7 +529,7 @@
       "violations": [],
       "failures": [],
       "tool_calls": 3,
-      "latency_ms": 424,
+      "latency_ms": 421,
       "cost_usd": 0,
       "cart_total": 0,
       "provider": "twiggy-local-planner"

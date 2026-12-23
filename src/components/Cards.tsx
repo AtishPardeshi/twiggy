@@ -216,32 +216,42 @@ export function RestaurantMiniCard({
     <button
       type="button"
       onClick={() => onInspect(restaurant.id)}
-      className="group overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-colors hover:border-[var(--border-strong)]"
+      className="group flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-[border-color,box-shadow] hover:border-[var(--border-strong)] hover:shadow-sm"
     >
       <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--surface-subtle)]">
         <img
           src={img}
           alt={restaurant.name}
-          className="h-full w-full object-cover"
+          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
           loading="lazy"
         />
+        {restaurant.is_open && restaurant.offer_label && (
+          <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-xs">
+            {restaurant.offer_label}
+          </span>
+        )}
         {!restaurant.is_open && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/55 text-xs font-medium text-white">
+          <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs font-medium text-white">
             Currently closed
           </div>
         )}
       </div>
-      <div className="p-3">
-        <div className="flex items-start justify-between gap-2">
-          <span className="truncate text-[13.5px] font-semibold text-[var(--ink)]">{restaurant.name}</span>
-          <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[var(--veg)] px-1.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-white">
-            {restaurant.rating.toFixed(1)}
-            <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
-          </span>
+      <div className="flex flex-1 flex-col justify-between p-3">
+        <div>
+          <div className="flex items-start justify-between gap-2">
+            <span className="truncate text-[14px] font-semibold text-[var(--ink)]">{restaurant.name}</span>
+            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[var(--veg)] px-1.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-white">
+              {restaurant.rating.toFixed(1)}
+              <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
+            </span>
+          </div>
+          <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">{restaurant.cuisine}</p>
         </div>
-        <div className="mt-1 flex items-center justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-          <span className="truncate">{restaurant.cuisine}</span>
-          <span className="font-mono-num shrink-0">{restaurant.eta_minutes} min</span>
+        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-[11.5px] text-[var(--ink-muted)]">
+          <span className="font-mono-num">{restaurant.eta_minutes} min</span>
+          <span className="font-mono-num">
+            {restaurant.price_for_two ? `₹${restaurant.price_for_two} for two` : `${restaurant.safe_dish_count} safe`}
+          </span>
         </div>
       </div>
     </button>

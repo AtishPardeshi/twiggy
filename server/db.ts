@@ -44,6 +44,7 @@ function initSchema(db: DatabaseSync): void {
       diet TEXT NOT NULL DEFAULT 'veg',
       allergens_json TEXT NOT NULL DEFAULT '[]',
       budget INTEGER NOT NULL DEFAULT 500,
+      phone TEXT NOT NULL DEFAULT '',
       language TEXT NOT NULL DEFAULT 'en',
       is_eval INTEGER NOT NULL DEFAULT 0,
       auth_provider TEXT NOT NULL DEFAULT 'local',
@@ -101,9 +102,36 @@ function initSchema(db: DatabaseSync): void {
     CREATE TABLE IF NOT EXISTS carts (
       user_id TEXT PRIMARY KEY,
       restaurant_id TEXT,
+      promo_code TEXT,
       updated_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE,
       FOREIGN KEY (restaurant_id) REFERENCES restaurants(id) ON DELETE SET NULL
+    );
+
+    CREATE TABLE IF NOT EXISTS addresses (
+      id TEXT PRIMARY KEY,
+      user_id TEXT NOT NULL,
+      label TEXT NOT NULL,
+      address TEXT NOT NULL,
+      city TEXT NOT NULL,
+      lat REAL NOT NULL,
+      lng REAL NOT NULL,
+      is_default INTEGER NOT NULL DEFAULT 0,
+      created_at TEXT NOT NULL,
+      FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_addresses_user ON addresses(user_id);
+
+    CREATE TABLE IF NOT EXISTS offers (
+      code TEXT PRIMARY KEY,
+      title TEXT NOT NULL,
+      description TEXT NOT NULL,
+      discount_type TEXT NOT NULL,
+      discount_value REAL NOT NULL,
+      max_discount INTEGER NOT NULL DEFAULT 0,
+      min_order INTEGER NOT NULL DEFAULT 0,
+      active INTEGER NOT NULL DEFAULT 1
     );
 
     CREATE TABLE IF NOT EXISTS cart_items (
@@ -135,6 +163,8 @@ function initSchema(db: DatabaseSync): void {
       restaurant_name TEXT NOT NULL,
       status TEXT NOT NULL,
       subtotal INTEGER NOT NULL,
+      discount INTEGER NOT NULL DEFAULT 0,
+      promo_code TEXT,
       delivery_fee INTEGER NOT NULL,
       platform_fee INTEGER NOT NULL,
       gst INTEGER NOT NULL,
@@ -143,6 +173,7 @@ function initSchema(db: DatabaseSync): void {
       eta_minutes INTEGER NOT NULL,
       confirmation_id TEXT NOT NULL,
       high_value_confirmed INTEGER NOT NULL DEFAULT 0,
+      payment_method TEXT NOT NULL DEFAULT 'UPI_DEMO',
       special_instructions TEXT NOT NULL DEFAULT '',
       created_at TEXT NOT NULL,
       updated_at TEXT NOT NULL,
@@ -241,6 +272,24 @@ function initSchema(db: DatabaseSync): void {
   }
   if (!colNames.has('language')) {
     db.exec("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'en';");
+  }
+  if (!colNames.has('phone')) {
+    db.exec("ALTER TABLE users ADD COLUMN phone TEXT NOT NULL DEFAULT '';");
+  }
+  const cartCols = db.prepare('PRAGMA table_info(carts)').all() as Array<{ name: string }>;
+  if (!cartCols.some((c) => c.name === 'promo_code')) {
+    db.exec('ALTER TABLE carts ADD COLUMN promo_code TEXT;');
+  }
+  const orderCols = db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>;
+  const ordNames = new Set(orderCols.map((c) => c.name));
+  if (!ordNames.has('discount')) {
+    db.exec('ALTER TABLE orders ADD COLUMN discount INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!ordNames.has('promo_code')) {
+    db.exec('ALTER TABLE orders ADD COLUMN promo_code TEXT;');
+  }
+  if (!ordNames.has('payment_method')) {
+    db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'UPI_DEMO';");
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;');
 }
@@ -346,6 +395,16 @@ export function seedDatabaseIfNeeded(db: DatabaseSync): {
     }
   }
 
+  // Seed realistic platform promo offers (idempotent)
+  const insertOffer = db.prepare(`
+    INSERT OR IGNORE INTO offers (code, title, description, discount_type, discount_value, max_discount, min_order, active)
+    VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+  `);
+  insertOffer.run('TWIGGY50', '50% off up to ₹100', 'Save 50% on orders of ₹199 or more (up to ₹100 off).', 'percent', 50, 100, 199);
+  insertOffer.run('FLAT100', 'Flat ₹100 off', 'Instant ₹100 off on orders above ₹399.', 'flat', 100, 100, 399);
+  insertOffer.run('FREEDEL', 'Free delivery', 'Zero delivery fee on orders of ₹149 or more.', 'free_delivery', 25, 25, 149);
+  insertOffer.run('PARTY15', '15% off bulk orders', 'Save 15% up to ₹250 on group orders of ₹899+.', 'percent', 15, 250, 899);
+
   // Ensure default demo user exists for instant interactive exploration.
   const demoEmail = 'demo@twiggy.in';
   const existingDemo = db.prepare('SELECT id FROM users WHERE email = ?').get(demoEmail) as
@@ -377,6 +436,18 @@ export function seedDatabaseIfNeeded(db: DatabaseSync): {
       500,
       now,
     );
+
+    const existingAddr = db.prepare('SELECT COUNT(*) as c FROM addresses WHERE user_id = ?').get(demoId) as { c: number };
+    if (existingAddr.c === 0) {
+      db.prepare(`
+        INSERT INTO addresses (id, user_id, label, address, city, lat, lng, is_default, created_at)
+        VALUES (?, ?, 'Home', ?, 'Bengaluru', ?, ?, 1, ?)
+      `).run(generateId('addr'), demoId, city.address, city.lat, city.lng, now);
+      db.prepare(`
+        INSERT INTO addresses (id, user_id, label, address, city, lat, lng, is_default, created_at)
+        VALUES (?, ?, 'Work', 'WeWork Galaxy, Residency Road, Bengaluru 560025', 'Bengaluru', 12.9719, 77.6066, 0, ?)
+      `).run(generateId('addr'), demoId, now);
+    }
 
     // Seed 2 realistic past delivered orders for preference memory (G2: "your usual from ...?")
     const safeSample = db

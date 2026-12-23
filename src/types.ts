@@ -38,6 +38,7 @@ export const ALL_CITIES = [
 
 export interface IndianLanguage {
   code: string;
+  phone?: string;
   name: string;
   nativeName: string;
   script: string;
@@ -49,6 +50,7 @@ export interface IndianLanguage {
 export interface UserProfile {
   id: string;
   email: string;
+  phone?: string;
   name: string;
   city: string;
   address: string;
@@ -66,6 +68,7 @@ export interface UserProfile {
 
 export interface RestaurantView {
   id: string;
+  phone?: string;
   name: string;
   city: string;
   cuisine: string;
@@ -81,14 +84,44 @@ export interface RestaurantView {
   safe_dish_count: number;
   matching_dish_count: number;
   avg_safe_price: number | null;
+  price_for_two?: number;
+  delivery_fee?: number;
+  offer_label?: string | null;
+  review_count?: number;
   top_safe_dishes?: DishView[];
 }
+
+export interface SavedAddress {
+  id: string;
+  user_id: string;
+  label: string;
+  address: string;
+  city: string;
+  lat: number;
+  lng: number;
+  is_default: boolean;
+  created_at: string;
+}
+
+export interface OfferRecord {
+  code: string;
+  title: string;
+  description: string;
+  discount_type: 'percent' | 'flat' | 'free_delivery';
+  discount_value: number;
+  max_discount: number;
+  min_order: number;
+  active: boolean;
+}
+
+export type PaymentMethod = 'UPI_DEMO' | 'CARD_DEMO' | 'COD_DEMO';
 
 export interface DishView {
   id: string;
   restaurant_id: string;
   restaurant_name?: string;
   restaurant_is_open?: boolean;
+  phone?: string;
   name: string;
   veg_type: 'veg' | 'egg' | 'nonveg';
   jain_friendly: boolean;
@@ -104,6 +137,7 @@ export interface DishView {
 
 export interface CartItemView {
   dish_id: string;
+  phone?: string;
   name: string;
   restaurant_id: string;
   restaurant_name: string;
@@ -119,6 +153,8 @@ export interface CartItemView {
 
 export interface PricingBreakdown {
   subtotal: number;
+  discount?: number;
+  promo_code?: string | null;
   delivery_fee: number;
   platform_fee: number;
   gst: number;
@@ -182,6 +218,7 @@ export interface OrderView {
   remaining_eta_minutes: number;
   confirmation_id: string;
   high_value_confirmed: boolean;
+  payment_method?: string;
   special_instructions: string;
   events: Array<{ status: OrderStatus; note: string; timestamp: string }>;
   created_at: string;

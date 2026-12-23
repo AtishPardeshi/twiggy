@@ -4,9 +4,12 @@ import type {
   GroupOrderView,
   IndianLanguage,
   MemoryItem,
+  OfferRecord,
   OrderPreview,
   OrderView,
+  PaymentMethod,
   RestaurantView,
+  SavedAddress,
   SuggestionsResponse,
   ToolTraceItem,
   UserProfile,
@@ -113,11 +116,50 @@ export const api = {
   getProfile: () => apiFetch<{ user: UserProfile; token: string }>('/api/profile'),
 
   updateProfile: (
-    payload: Partial<Pick<UserProfile, 'name' | 'city' | 'address' | 'diet' | 'allergens' | 'budget' | 'language'>>,
+    payload: Partial<
+      Pick<UserProfile, 'name' | 'phone' | 'city' | 'address' | 'diet' | 'allergens' | 'budget' | 'language'>
+    >,
   ) =>
     apiFetch<{ user: UserProfile }>('/api/profile', {
       method: 'PUT',
       body: JSON.stringify(payload),
+    }),
+
+  getFeaturedRestaurants: () =>
+    apiFetch<{
+      popular: RestaurantView[];
+      top_rated: RestaurantView[];
+      quick_delivery: RestaurantView[];
+      budget_friendly: RestaurantView[];
+      recommended: RestaurantView[];
+    }>('/api/restaurants/featured'),
+
+  listOffers: () => apiFetch<{ offers: OfferRecord[] }>('/api/offers', {}, null),
+
+  applyPromo: (code: string) =>
+    apiFetch<{ cart: CartView }>('/api/cart/promo', {
+      method: 'POST',
+      body: JSON.stringify({ code }),
+    }),
+
+  removePromo: () => apiFetch<{ cart: CartView }>('/api/cart/promo', { method: 'DELETE' }),
+
+  listAddresses: () => apiFetch<{ addresses: SavedAddress[] }>('/api/addresses'),
+
+  createAddress: (payload: { label: string; address: string; city: string; set_default?: boolean }) =>
+    apiFetch<{ addresses: SavedAddress[]; user: UserProfile }>('/api/addresses', {
+      method: 'POST',
+      body: JSON.stringify(payload),
+    }),
+
+  setDefaultAddress: (id: string) =>
+    apiFetch<{ addresses: SavedAddress[]; user: UserProfile }>(`/api/addresses/${encodeURIComponent(id)}/default`, {
+      method: 'POST',
+    }),
+
+  deleteAddress: (id: string) =>
+    apiFetch<{ addresses: SavedAddress[] }>(`/api/addresses/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
     }),
 
   searchRestaurants: (params: Record<string, string | number | boolean | undefined>) => {
@@ -155,10 +197,15 @@ export const api = {
 
   previewOrder: () => apiFetch<OrderPreview>('/api/orders/preview', { method: 'POST' }),
 
-  placeOrder: (confirmation_id: string, high_value_confirmed?: boolean) =>
+  placeOrder: (
+    confirmation_id: string,
+    high_value_confirmed?: boolean,
+    payment_method?: PaymentMethod,
+    special_instructions?: string,
+  ) =>
     apiFetch<{ order: OrderView }>('/api/orders', {
       method: 'POST',
-      body: JSON.stringify({ confirmation_id, high_value_confirmed }),
+      body: JSON.stringify({ confirmation_id, high_value_confirmed, payment_method, special_instructions }),
     }),
 
   listOrders: () => apiFetch<{ orders: OrderView[] }>('/api/orders'),

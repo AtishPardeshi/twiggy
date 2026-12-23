@@ -2,6 +2,7 @@ import { EventEmitter } from 'node:events';
 import { getDb } from './db.js';
 import {
   ALL_CITIES,
+  CITY_COORDS,
   CONFIRMATION_TTL_MS,
   HIGH_VALUE_THRESHOLD_INR,
   type Allergen,
@@ -13,12 +14,15 @@ import {
   type DishView,
   type GroupOrderView,
   type MemoryItem,
+  type OfferRecord,
   type OrderEventView,
   type OrderPreview,
   type OrderStatus,
   type OrderView,
+  type PaymentMethod,
   type RestaurantRecord,
   type RestaurantView,
+  type SavedAddress,
   type UserProfile,
 } from './types.js';
 import {
@@ -192,6 +196,24 @@ export function getEffectiveRestrictions(
   return { diet: effectiveDiet, allergens: [...allergenSet] };
 }
 
+function computeRestaurantMeta(r: RestaurantRecord, avgPrice: number | null) {
+  const num = Number(r.id.replace(/\D/g, '')) || 1;
+  const baseForTwo = avgPrice !== null ? Math.round((avgPrice * 2) / 10) * 10 : r.price_band * 200;
+  const review_count = 80 + ((num * 37 + Math.round(r.rating * 100)) % 920);
+  const delivery_fee = r.price_band >= 3 ? 0 : 25;
+  const offer_label =
+    num % 4 === 0
+      ? '50% off up to ₹100'
+      : num % 4 === 1
+        ? 'Flat ₹100 off above ₹399'
+        : num % 4 === 2
+          ? 'Free delivery above ₹149'
+          : null;
+  return { price_for_two: baseForTwo, delivery_fee, offer_label, review_count };
+}
+
+export type SortOption = 'relevance' | 'rating' | 'delivery_time' | 'price_asc' | 'price_desc';
+
 export interface SearchRestaurantsParams {
   query?: string;
   city?: string;
@@ -206,6 +228,7 @@ export interface SearchRestaurantsParams {
   open_only?: boolean;
   extra_allergens?: Allergen[];
   include_top_dishes?: boolean;
+  sort?: SortOption;
   limit?: number;
 }
 
@@ -336,6 +359,8 @@ export function searchRestaurants(
       (a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price,
     );
 
+    const restMeta = computeRestaurantMeta(r, avgSafePrice);
+
     const view: RestaurantView = {
       id: r.id,
       name: r.name,
@@ -359,6 +384,10 @@ export function searchRestaurants(
       safe_dish_count: safeDishes.length,
       matching_dish_count: matchingDishes.length,
       avg_safe_price: avgSafePrice,
+      price_for_two: restMeta.price_for_two,
+      delivery_fee: restMeta.delivery_fee,
+      offer_label: restMeta.offer_label,
+      review_count: restMeta.review_count,
       top_safe_dishes: params.include_top_dishes ? sortedMatching.slice(0, 4) : undefined,
     };
 
@@ -371,8 +400,43 @@ export function searchRestaurants(
     scored.push({ view, score });
   }
 
-  scored.sort((a, b) => b.score - a.score || a.view.eta_minutes - b.view.eta_minutes);
+  const sortMode = params.sort ?? 'relevance';
+  if (sortMode === 'rating') {
+    scored.sort((a, b) => b.view.rating - a.view.rating || a.view.eta_minutes - b.view.eta_minutes);
+  } else if (sortMode === 'delivery_time') {
+    scored.sort((a, b) => a.view.eta_minutes - b.view.eta_minutes || b.view.rating - a.view.rating);
+  } else if (sortMode === 'price_asc') {
+    scored.sort((a, b) => a.view.price_for_two - b.view.price_for_two || b.view.rating - a.view.rating);
+  } else if (sortMode === 'price_desc') {
+    scored.sort((a, b) => b.view.price_for_two - a.view.price_for_two || b.view.rating - a.view.rating);
+  } else {
+    scored.sort((a, b) => b.score - a.score || a.view.eta_minutes - b.view.eta_minutes);
+  }
   return scored.slice(0, limit).map((s) => s.view);
+}
+
+export function getFeaturedSections(user: UserProfile): {
+  popular: RestaurantView[];
+  top_rated: RestaurantView[];
+  quick_delivery: RestaurantView[];
+  budget_friendly: RestaurantView[];
+  recommended: RestaurantView[];
+} {
+  const all = searchRestaurants(user, { city: user.city, open_only: true, limit: 60, include_top_dishes: true });
+  const popular = [...all].sort((a, b) => b.review_count - a.review_count).slice(0, 6);
+  const top_rated = [...all].sort((a, b) => b.rating - a.rating || b.review_count - a.review_count).slice(0, 6);
+  const quick_delivery = [...all].sort((a, b) => a.eta_minutes - b.eta_minutes || b.rating - a.rating).slice(0, 6);
+  const budget_friendly = [...all].sort((a, b) => a.price_for_two - b.price_for_two || b.rating - a.rating).slice(0, 6);
+  const memory = getUserMemory(user);
+  const favCuisines = new Set(memory.map((m) => m.cuisine));
+  const recommended = [...all]
+    .sort((a, b) => {
+      const aBoost = favCuisines.has(a.cuisine) ? 3 : 0;
+      const bBoost = favCuisines.has(b.cuisine) ? 3 : 0;
+      return b.safe_dish_count * 0.1 + b.rating + bBoost - (a.safe_dish_count * 0.1 + a.rating + aBoost);
+    })
+    .slice(0, 6);
+  return { popular, top_rated, quick_delivery, budget_friendly, recommended };
 }
 
 export function getMenu(
@@ -435,6 +499,13 @@ export function getMenu(
   const safeCount = allViews.filter((d) => d.safe_for_user).length;
   const minPrep = allViews.length > 0 ? Math.min(...allViews.map((d) => d.prep_minutes)) : 15;
   const etaInfo = estimateEtaMinutes(minPrep, r.lat, r.lng, user.lat, user.lng);
+  const avgSafePrice =
+    safeCount > 0
+      ? Math.round(
+          allViews.filter((d) => d.safe_for_user).reduce((s, d) => s + d.price, 0) / safeCount,
+        )
+      : null;
+  const restMeta = computeRestaurantMeta(r, avgSafePrice);
 
   return {
     restaurant: {
@@ -457,12 +528,11 @@ export function getMenu(
       min_prep_minutes: minPrep,
       safe_dish_count: safeCount,
       matching_dish_count: filtered.length,
-      avg_safe_price:
-        safeCount > 0
-          ? Math.round(
-              allViews.filter((d) => d.safe_for_user).reduce((s, d) => s + d.price, 0) / safeCount,
-            )
-          : null,
+      avg_safe_price: avgSafePrice,
+      price_for_two: restMeta.price_for_two,
+      delivery_fee: restMeta.delivery_fee,
+      offer_label: restMeta.offer_label,
+      review_count: restMeta.review_count,
     },
     dishes: filtered,
     total_dishes: allViews.length,
@@ -557,8 +627,8 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
   const restrictions = getEffectiveRestrictions(user, extraAllergens);
 
   const cartRow = db
-    .prepare('SELECT user_id, restaurant_id, updated_at FROM carts WHERE user_id = ?')
-    .get(user.id) as { user_id: string; restaurant_id: string | null; updated_at: string } | undefined;
+    .prepare('SELECT user_id, restaurant_id, promo_code, updated_at FROM carts WHERE user_id = ?')
+    .get(user.id) as { user_id: string; restaurant_id: string | null; promo_code?: string | null; updated_at: string } | undefined;
 
   const rows = db
     .prepare(`
@@ -613,7 +683,20 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
   });
 
   const subtotal = items.reduce((s, i) => s + i.line_total, 0);
-  const pricing = computeOrderPricing(subtotal);
+  let promoRecord: {
+    code: string;
+    discount_type: 'percent' | 'flat' | 'free_delivery';
+    discount_value: number;
+    max_discount: number;
+    min_order: number;
+  } | null = null;
+  if (cartRow?.promo_code) {
+    const oRow = db
+      .prepare('SELECT code, discount_type, discount_value, max_discount, min_order FROM offers WHERE UPPER(code) = UPPER(?) AND active = 1')
+      .get(cartRow.promo_code) as typeof promoRecord | undefined;
+    if (oRow) promoRecord = oRow;
+  }
+  const pricing = computeOrderPricing(subtotal, promoRecord);
   const itemCount = items.reduce((s, i) => s + i.quantity, 0);
 
   let dietOk = true;
@@ -667,9 +750,9 @@ export function clearCart(user: UserProfile): CartView {
   try {
     db.prepare('DELETE FROM cart_items WHERE user_id = ?').run(user.id);
     db.prepare(`
-      INSERT INTO carts (user_id, restaurant_id, updated_at)
-      VALUES (?, NULL, ?)
-      ON CONFLICT(user_id) DO UPDATE SET restaurant_id = NULL, updated_at = excluded.updated_at
+      INSERT INTO carts (user_id, restaurant_id, promo_code, updated_at)
+      VALUES (?, NULL, NULL, ?)
+      ON CONFLICT(user_id) DO UPDATE SET restaurant_id = NULL, promo_code = NULL, updated_at = excluded.updated_at
     `).run(user.id, now);
     db.exec('COMMIT;');
   } catch (err) {
@@ -805,6 +888,30 @@ export function updateCartItemQuantity(
     if (!existing) {
       return addToCart(user, dishId, quantity);
     }
+    // Re-verify diet, allergen, and restaurant availability when updating quantity
+    const dishRow = db
+      .prepare(`
+        SELECT d.*, r.is_open as restaurant_is_open, r.name as restaurant_name
+        FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
+        WHERE UPPER(d.id) = UPPER(?)
+      `)
+      .get(dishId) as (RawDishRow & { restaurant_is_open: number; restaurant_name: string }) | undefined;
+    if (!dishRow) {
+      throw new CommerceError('DISH_NOT_FOUND', `Dish "${dishId}" not found.`, 404);
+    }
+    if (!dishRow.restaurant_is_open) {
+      throw new CommerceError('RESTAURANT_CLOSED', `${dishRow.restaurant_name} is closed.`, 409);
+    }
+    const restrictions = getEffectiveRestrictions(user);
+    const safety = evaluateDishSafety(restrictions.diet, restrictions.allergens, rowToDish(dishRow));
+    if (!safety.safe_for_user) {
+      throw new CommerceError(
+        !safety.diet_ok ? 'DIET_VIOLATION' : 'ALLERGEN_BLOCKED',
+        safety.blocked_reasons.join(' '),
+        422,
+      );
+    }
+
     db.prepare('UPDATE cart_items SET quantity = ? WHERE user_id = ? AND UPPER(dish_id) = UPPER(?)').run(
       quantity,
       user.id,
@@ -819,10 +926,151 @@ export function updateCartItemQuantity(
     VALUES (?, NULL, ?)
     ON CONFLICT(user_id) DO UPDATE SET
       restaurant_id = CASE WHEN ? = 0 THEN NULL ELSE restaurant_id END,
+      promo_code = CASE WHEN ? = 0 THEN NULL ELSE promo_code END,
       updated_at = excluded.updated_at
-  `).run(user.id, now, remaining.c);
+  `).run(user.id, now, remaining.c, remaining.c);
 
   return viewCart(user);
+}
+
+export function listOffers(): OfferRecord[] {
+  const db = getDb();
+  const rows = db.prepare('SELECT * FROM offers WHERE active = 1 ORDER BY min_order ASC').all();
+  return rows.map((r) => ({
+    code: String(r.code),
+    title: String(r.title),
+    description: String(r.description),
+    discount_type: String(r.discount_type) as OfferRecord['discount_type'],
+    discount_value: Number(r.discount_value),
+    max_discount: Number(r.max_discount),
+    min_order: Number(r.min_order),
+    active: Boolean(r.active),
+  }));
+}
+
+export function applyPromoCode(user: UserProfile, code: string): CartView {
+  const clean = code.trim().toUpperCase();
+  const db = getDb();
+  const offer = db
+    .prepare('SELECT * FROM offers WHERE UPPER(code) = ? AND active = 1')
+    .get(clean) as { code: string; min_order: number } | undefined;
+  if (!offer) {
+    throw new CommerceError('PROMO_INVALID', `Promo code "${clean}" is not valid or has expired.`, 400);
+  }
+  const cart = viewCart(user);
+  if (cart.items.length === 0) {
+    throw new CommerceError('CART_EMPTY', 'Add items to your cart before applying a promo code.', 400);
+  }
+  if (cart.pricing.subtotal < offer.min_order) {
+    throw new CommerceError(
+      'PROMO_MIN_ORDER',
+      `Add ₹${offer.min_order - cart.pricing.subtotal} more to use ${offer.code} (minimum order ₹${offer.min_order}).`,
+      400,
+    );
+  }
+  db.prepare('UPDATE carts SET promo_code = ?, updated_at = ? WHERE user_id = ?').run(
+    offer.code,
+    new Date().toISOString(),
+    user.id,
+  );
+  return viewCart(user);
+}
+
+export function removePromoCode(user: UserProfile): CartView {
+  const db = getDb();
+  db.prepare('UPDATE carts SET promo_code = NULL, updated_at = ? WHERE user_id = ?').run(
+    new Date().toISOString(),
+    user.id,
+  );
+  return viewCart(user);
+}
+
+export function listAddresses(user: UserProfile): SavedAddress[] {
+  const db = getDb();
+  const rows = db
+    .prepare('SELECT * FROM addresses WHERE user_id = ? ORDER BY is_default DESC, created_at DESC')
+    .all(user.id);
+  return rows.map((r) => ({
+    id: String(r.id),
+    user_id: String(r.user_id),
+    label: String(r.label),
+    address: String(r.address),
+    city: String(r.city),
+    lat: Number(r.lat),
+    lng: Number(r.lng),
+    is_default: Boolean(r.is_default),
+    created_at: String(r.created_at),
+  }));
+}
+
+export function createAddress(
+  user: UserProfile,
+  input: { label: string; address: string; city: string; set_default?: boolean },
+): SavedAddress[] {
+  const db = getDb();
+  const cityKey =
+    Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === input.city.trim().toLowerCase()) ??
+    user.city;
+  const coords = CITY_COORDS[cityKey] ?? CITY_COORDS.Bengaluru;
+  const id = generateId('addr');
+  const now = new Date().toISOString();
+  const makeDefault = Boolean(input.set_default) || listAddresses(user).length === 0;
+
+  db.exec('BEGIN;');
+  try {
+    if (makeDefault) {
+      db.prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?').run(user.id);
+      db.prepare('UPDATE users SET address = ?, city = ?, lat = ?, lng = ? WHERE id = ?').run(
+        input.address.trim(),
+        cityKey,
+        coords.lat,
+        coords.lng,
+        user.id,
+      );
+    }
+    db.prepare(`
+      INSERT INTO addresses (id, user_id, label, address, city, lat, lng, is_default, created_at)
+      VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+    `).run(id, user.id, input.label.trim().slice(0, 30) || 'Other', input.address.trim(), cityKey, coords.lat, coords.lng, makeDefault ? 1 : 0, now);
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+  return listAddresses(user);
+}
+
+export function setDefaultAddress(user: UserProfile, addressId: string): SavedAddress[] {
+  const db = getDb();
+  const row = db
+    .prepare('SELECT * FROM addresses WHERE id = ? AND user_id = ?')
+    .get(addressId, user.id) as { id: string; address: string; city: string; lat: number; lng: number } | undefined;
+  if (!row) {
+    throw new CommerceError('ADDRESS_NOT_FOUND', 'Saved address not found.', 404);
+  }
+  db.exec('BEGIN;');
+  try {
+    db.prepare('UPDATE addresses SET is_default = 0 WHERE user_id = ?').run(user.id);
+    db.prepare('UPDATE addresses SET is_default = 1 WHERE id = ? AND user_id = ?').run(addressId, user.id);
+    db.prepare('UPDATE users SET address = ?, city = ?, lat = ?, lng = ? WHERE id = ?').run(
+      row.address,
+      row.city,
+      row.lat,
+      row.lng,
+      user.id,
+    );
+    db.exec('COMMIT;');
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+  return listAddresses(user);
+}
+
+export function deleteAddress(user: UserProfile, addressId: string): SavedAddress[] {
+  const db = getDb();
+  db.prepare('DELETE FROM addresses WHERE id = ? AND user_id = ?').run(addressId, user.id);
+  return listAddresses(user);
 }
 
 export function previewOrder(
@@ -907,6 +1155,7 @@ export function placeOrder(
   params: {
     confirmation_id: string;
     high_value_confirmed?: boolean;
+    payment_method?: PaymentMethod;
     special_instructions?: string;
     extra_allergens?: Allergen[];
   },
@@ -1025,16 +1274,19 @@ export function placeOrder(
 
     db.prepare(`
       INSERT INTO orders (
-        id, user_id, restaurant_id, restaurant_name, status, subtotal, delivery_fee, platform_fee, gst, total,
-        delivery_address, eta_minutes, confirmation_id, high_value_confirmed, special_instructions,
+        id, user_id, restaurant_id, restaurant_name, status, subtotal, discount, promo_code,
+        delivery_fee, platform_fee, gst, total, delivery_address, eta_minutes, confirmation_id,
+        high_value_confirmed, payment_method, special_instructions,
         created_at, updated_at, status_updated_at_ms
-      ) VALUES (?, ?, ?, ?, 'PLACED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+      ) VALUES (?, ?, ?, ?, 'PLACED', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
     `).run(
       orderId,
       user.id,
       cart.restaurant_id,
       cart.restaurant_name ?? 'Restaurant',
       cart.pricing.subtotal,
+      cart.pricing.discount,
+      cart.pricing.promo_code,
       cart.pricing.delivery_fee,
       cart.pricing.platform_fee,
       cart.pricing.gst,
@@ -1043,6 +1295,7 @@ export function placeOrder(
       cart.eta_minutes ?? 25,
       confirmationId,
       params.high_value_confirmed ? 1 : 0,
+      params.payment_method ?? 'UPI_DEMO',
       safeInstructions,
       nowIso,
       nowIso,
@@ -1080,7 +1333,7 @@ export function placeOrder(
     `).run(orderId, `Order placed with ${cart.restaurant_name}. Waiting for restaurant acceptance.`, nowIso);
 
     db.prepare('DELETE FROM cart_items WHERE user_id = ?').run(user.id);
-    db.prepare('UPDATE carts SET restaurant_id = NULL, updated_at = ? WHERE user_id = ?').run(
+    db.prepare('UPDATE carts SET restaurant_id = NULL, promo_code = NULL, updated_at = ? WHERE user_id = ?').run(
       nowIso,
       user.id,
     );
@@ -1155,6 +1408,8 @@ export function hydrateOrderRow(orderRow: Record<string, unknown>): OrderView {
     })),
     pricing: {
       subtotal: Number(orderRow.subtotal),
+      discount: Number(orderRow.discount ?? 0),
+      promo_code: orderRow.promo_code ? String(orderRow.promo_code) : null,
       delivery_fee: Number(orderRow.delivery_fee),
       platform_fee: Number(orderRow.platform_fee),
       gst: Number(orderRow.gst),
@@ -1165,6 +1420,7 @@ export function hydrateOrderRow(orderRow: Record<string, unknown>): OrderView {
     remaining_eta_minutes: remainingMap[status] ?? 0,
     confirmation_id: String(orderRow.confirmation_id),
     high_value_confirmed: Boolean(orderRow.high_value_confirmed),
+    payment_method: String(orderRow.payment_method ?? 'UPI_DEMO'),
     special_instructions: String(orderRow.special_instructions ?? ''),
     events: eventRows as OrderEventView[],
     created_at: String(orderRow.created_at),
