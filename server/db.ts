@@ -45,6 +45,9 @@ function initSchema(db: DatabaseSync): void {
       allergens_json TEXT NOT NULL DEFAULT '[]',
       budget INTEGER NOT NULL DEFAULT 500,
       is_eval INTEGER NOT NULL DEFAULT 0,
+      auth_provider TEXT NOT NULL DEFAULT 'local',
+      google_sub TEXT,
+      avatar_url TEXT,
       created_at TEXT NOT NULL
     );
 
@@ -220,7 +223,22 @@ function initSchema(db: DatabaseSync): void {
       added_at TEXT NOT NULL,
       FOREIGN KEY (group_code) REFERENCES group_orders(code) ON DELETE CASCADE
     );
+    CREATE INDEX IF NOT EXISTS idx_group_orders_code ON group_orders(code);
   `);
+
+  // Idempotent migrations for existing SQLite databases
+  const userCols = db.prepare('PRAGMA table_info(users)').all() as Array<{ name: string }>;
+  const colNames = new Set(userCols.map((c) => c.name));
+  if (!colNames.has('auth_provider')) {
+    db.exec("ALTER TABLE users ADD COLUMN auth_provider TEXT NOT NULL DEFAULT 'local';");
+  }
+  if (!colNames.has('google_sub')) {
+    db.exec('ALTER TABLE users ADD COLUMN google_sub TEXT;');
+  }
+  if (!colNames.has('avatar_url')) {
+    db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT;');
+  }
+  db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;');
 }
 
 interface RawRestaurant {

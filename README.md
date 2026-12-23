@@ -43,6 +43,7 @@ Open **http://localhost:3000**.
 - **Demo account** (auto-logged in on first visit): `demo@twiggy.in` / `twiggy123` (Bengaluru · Vegetarian · No peanuts · ₹500 budget · 2 seeded past orders for memory).
 - **Development mode**: `npm run dev` (Express on `:3000` + Vite HMR on `:5173` proxying `/api` and `/mcp`).
 - **Live LLM mode (optional)**: set any one of `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in `.env`. Without keys, Genie automatically runs its deterministic MCP-calling planner so the app and all 40 evals run locally with zero external dependencies and `$0` cost.
+- **Google Sign-In / Sign-Up (optional)**: create an OAuth 2.0 Web Client ID in Google Cloud Console with Authorized JS origin `http://localhost:3000`, set `GOOGLE_CLIENT_ID=<your-client-id>.apps.googleusercontent.com` in `.env`, and restart. New Google accounts automatically land on the Safety Profile dialog to set city, diet, allergens, and delivery address.
 
 ---
 

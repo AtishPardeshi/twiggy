@@ -68,7 +68,22 @@ export const api = {
       agent: { provider: string; model: string; live: boolean };
     }>('/api/health', {}, null),
 
+  meta: () =>
+    apiFetch<{
+      cities: string[];
+      cuisines: string[];
+      google_client_id: string | null;
+      agent: { provider: string; model: string; live: boolean };
+    }>('/api/meta', {}, null),
+
   loginDemo: () => apiFetch<{ token: string; user: UserProfile }>('/api/auth/demo', { method: 'POST' }, null),
+
+  loginWithGoogle: (credential: string) =>
+    apiFetch<{ token: string; user: UserProfile; is_new_user: boolean }>(
+      '/api/auth/google',
+      { method: 'POST', body: JSON.stringify({ credential }) },
+      null,
+    ),
 
   login: (email: string, password: string) =>
     apiFetch<{ token: string; user: UserProfile }>(

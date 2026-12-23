@@ -119,6 +119,7 @@ app.get('/api/meta', (_req, res) => {
     ...listCitiesAndCuisines(),
     diets: ALL_DIETS,
     allergens: ALL_ALLERGENS,
+    google_client_id: process.env.GOOGLE_CLIENT_ID?.trim() || null,
     agent: getActiveProviderInfo(),
   });
 });
@@ -269,6 +270,125 @@ app.post('/api/auth/login', (req, res) => {
 
     const user = rowToUserProfile(row as never);
     res.json({ token, user });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+app.post('/api/auth/google', async (req, res) => {
+  try {
+    const clientId = process.env.GOOGLE_CLIENT_ID?.trim();
+    if (!clientId) {
+      res.status(503).json({
+        error: 'Google sign-in is not configured yet. Set GOOGLE_CLIENT_ID in .env and restart the server.',
+        error_code: 'GOOGLE_NOT_CONFIGURED',
+      });
+      return;
+    }
+
+    const schema = z.object({
+      credential: z.string().min(20),
+      city: z.string().optional(),
+      diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
+      allergens: z.array(z.string()).optional(),
+      budget: z.number().positive().optional(),
+    });
+    const data = schema.parse(req.body);
+
+    const verifyResp = await fetch(
+      `https://oauth2.googleapis.com/tokeninfo?id_token=${encodeURIComponent(data.credential)}`,
+    );
+    if (!verifyResp.ok) {
+      res.status(401).json({
+        error: 'Invalid or expired Google ID token.',
+        error_code: 'GOOGLE_TOKEN_INVALID',
+      });
+      return;
+    }
+
+    const claims = (await verifyResp.json()) as {
+      aud?: string;
+      iss?: string;
+      sub?: string;
+      email?: string;
+      email_verified?: string | boolean;
+      name?: string;
+      picture?: string;
+      exp?: string | number;
+    };
+
+    const validIss =
+      claims.iss === 'https://accounts.google.com' || claims.iss === 'accounts.google.com';
+    const emailVerified = claims.email_verified === true || claims.email_verified === 'true';
+    const expSec = Number(claims.exp ?? 0);
+
+    if (claims.aud !== clientId || !validIss || !emailVerified || !claims.sub || !claims.email || expSec * 1000 < Date.now()) {
+      res.status(401).json({
+        error: 'Google token verification failed (audience, issuer, verification, or expiry mismatch).',
+        error_code: 'GOOGLE_CLAIMS_INVALID',
+      });
+      return;
+    }
+
+    const db = getDb();
+    const emailLower = claims.email.trim().toLowerCase();
+    let existing = db
+      .prepare('SELECT * FROM users WHERE google_sub = ? OR LOWER(email) = LOWER(?)')
+      .get(claims.sub, emailLower) as (Record<string, unknown> & { id: string }) | undefined;
+
+    const now = new Date().toISOString();
+    let isNewUser = false;
+    let userId: string;
+
+    if (existing) {
+      userId = existing.id;
+      db.prepare(`
+        UPDATE users
+        SET google_sub = ?, avatar_url = COALESCE(?, avatar_url),
+            auth_provider = CASE WHEN auth_provider = 'local' THEN 'google' ELSE auth_provider END
+        WHERE id = ?
+      `).run(claims.sub, claims.picture ?? null, userId);
+    } else {
+      isNewUser = true;
+      userId = generateId('usr_g');
+      const cityKey = data.city
+        ? Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === data.city!.trim().toLowerCase()) ?? 'Bengaluru'
+        : 'Bengaluru';
+      const coords = CITY_COORDS[cityKey];
+      const allergens = normalizeAllergenList(data.allergens ?? []);
+
+      db.prepare(`
+        INSERT INTO users (
+          id, email, password_hash, name, city, address, lat, lng,
+          diet, allergens_json, budget, is_eval, auth_provider, google_sub, avatar_url, created_at
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 0, 'google', ?, ?, ?)
+      `).run(
+        userId,
+        emailLower,
+        hashPassword(generateOpaqueToken('g_pw')),
+        (claims.name?.trim() || emailLower.split('@')[0]).slice(0, 80),
+        cityKey,
+        coords.address,
+        coords.lat,
+        coords.lng,
+        data.diet ?? 'veg',
+        JSON.stringify(allergens),
+        Math.round(data.budget ?? 500),
+        claims.sub,
+        claims.picture ?? null,
+        now,
+      );
+    }
+
+    const token = generateOpaqueToken('twg_g');
+    db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
+      token,
+      userId,
+      now,
+    );
+
+    const user = getUserById(userId)!;
+    res.status(isNewUser ? 201 : 200).json({ token, user, is_new_user: isNewUser });
   } catch (err) {
     handleError(res, err);
   }

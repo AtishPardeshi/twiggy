@@ -49,6 +49,7 @@ export default function App() {
   const [token, setToken] = useState<string>(getStoredToken() ?? '');
   const [booting, setBooting] = useState(true);
   const [providerLabel, setProviderLabel] = useState('MCP Planner');
+  const [googleClientId, setGoogleClientId] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<ChatBubble[]>([]);
   const [input, setInput] = useState('');
@@ -123,9 +124,10 @@ export default function App() {
     let active = true;
     (async () => {
       try {
-        const health = await api.health();
+        const [health, meta] = await Promise.all([api.health(), api.meta()]);
         if (active) {
           setProviderLabel(health.agent.live ? health.agent.model : 'Local MCP Planner');
+          setGoogleClientId(meta.google_client_id);
         }
         const existing = getStoredToken();
         if (existing) {
@@ -435,7 +437,11 @@ export default function App() {
             onClick={() => setShowProfile(true)}
             className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
           >
-            <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+            {user.avatar_url ? (
+              <img src={user.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" referrerPolicy="no-referrer" />
+            ) : (
+              <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+            )}
             <span className="max-w-[96px] truncate">{user.name.split(' ')[0]}</span>
           </button>
         </nav>
@@ -714,9 +720,14 @@ export default function App() {
         open={showProfile}
         onClose={() => setShowProfile(false)}
         user={user}
-        onAuthenticated={(newToken, newUser) => {
+        googleClientId={googleClientId}
+        onAuthenticated={(newToken, newUser, isNewGoogleUser) => {
           void hydrateSession(newToken, newUser);
-          showToast(`Signed in as ${newUser.name}`);
+          showToast(
+            isNewGoogleUser
+              ? `Account created for ${newUser.name} — confirm your guardrails`
+              : `Signed in as ${newUser.name}`,
+          );
         }}
         onProfileUpdated={(updated) => {
           setUser(updated);

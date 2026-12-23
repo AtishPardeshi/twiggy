@@ -98,10 +98,156 @@ export function CopyButton({ text, label = 'Copy', ariaLabel }: { text: string; 
   );
 }
 
+interface GoogleAccountsId {
+  initialize: (config: {
+    client_id: string;
+    callback: (response: { credential: string }) => void;
+    auto_select?: boolean;
+  }) => void;
+  renderButton: (
+    parent: HTMLElement,
+    options: {
+      theme?: 'outline' | 'filled_blue' | 'filled_black';
+      size?: 'large' | 'medium' | 'small';
+      text?: 'signin_with' | 'signup_with' | 'continue_with';
+      shape?: 'rectangular' | 'pill';
+      width?: number;
+    },
+  ) => void;
+}
+
+function GoogleMark() {
+  return (
+    <svg aria-hidden="true" viewBox="0 0 24 24" className="h-4 w-4 shrink-0">
+      <path fill="#4285F4" d="M23.52 12.27c0-.85-.08-1.68-.22-2.48H12v4.69h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.83z" />
+      <path fill="#34A853" d="M12 24c3.24 0 5.95-1.08 7.93-2.91l-3.88-3c-1.08.72-2.45 1.15-4.05 1.15-3.12 0-5.77-2.11-6.72-4.96H1.29v3.11A12 12 0 0 0 12 24z" />
+      <path fill="#FBBC05" d="M5.28 14.28A7.2 7.2 0 0 1 4.9 12c0-.79.14-1.56.38-2.28V6.61H1.29A12 12 0 0 0 0 12c0 1.94.46 3.77 1.29 5.39l3.99-3.11z" />
+      <path fill="#EA4335" d="M12 4.75c1.76 0 3.34.61 4.58 1.8l3.43-3.43C17.95 1.19 15.24 0 12 0A12 12 0 0 0 1.29 6.61l3.99 3.11c.95-2.85 3.6-4.97 6.72-4.97z" />
+    </svg>
+  );
+}
+
+function GoogleAuthButton({
+  clientId,
+  mode,
+  onCredential,
+  onError,
+}: {
+  clientId: string | null;
+  mode: 'login' | 'signup';
+  onCredential: (credential: string) => void;
+  onError: (message: string) => void;
+}) {
+  const btnRef = useRef<HTMLDivElement>(null);
+  const [showSetup, setShowSetup] = useState(false);
+
+  useEffect(() => {
+    if (!clientId || !btnRef.current) return;
+    let cancelled = false;
+
+    const renderBtn = () => {
+      if (cancelled || !btnRef.current) return;
+      const g = (window as unknown as { google?: { accounts?: { id?: GoogleAccountsId } } }).google?.accounts?.id;
+      if (!g) return;
+      btnRef.current.innerHTML = '';
+      g.initialize({
+        client_id: clientId,
+        callback: (response) => {
+          if (response?.credential) onCredential(response.credential);
+          else onError('Google sign-in did not return a credential.');
+        },
+      });
+      g.renderButton(btnRef.current, {
+        theme: 'outline',
+        size: 'large',
+        text: mode === 'signup' ? 'signup_with' : 'continue_with',
+        shape: 'pill',
+        width: 380,
+      });
+    };
+
+    const existing = document.querySelector<HTMLScriptElement>('script[src="https://accounts.google.com/gsi/client"]');
+    if (existing) {
+      if ((window as unknown as { google?: { accounts?: { id?: GoogleAccountsId } } }).google?.accounts?.id) {
+        renderBtn();
+      } else {
+        existing.addEventListener('load', renderBtn);
+      }
+      return () => {
+        cancelled = true;
+        existing.removeEventListener('load', renderBtn);
+      };
+    }
+
+    const script = document.createElement('script');
+    script.src = 'https://accounts.google.com/gsi/client';
+    script.async = true;
+    script.defer = true;
+    script.onload = renderBtn;
+    script.onerror = () => onError('Could not load Google Sign-In script.');
+    document.head.appendChild(script);
+
+    return () => {
+      cancelled = true;
+    };
+  }, [clientId, mode, onCredential, onError]);
+
+  if (clientId) {
+    return (
+      <div className="mb-4">
+        <div ref={btnRef} className="flex min-h-[42px] justify-center" />
+        <div className="mt-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-subtle)]">
+          <span className="h-px flex-1 bg-[var(--border)]" />
+          <span>or</span>
+          <span className="h-px flex-1 bg-[var(--border)]" />
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="mb-4">
+      <button
+        type="button"
+        onClick={() => setShowSetup((v) => !v)}
+        className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
+      >
+        <GoogleMark />
+        <span>{mode === 'signup' ? 'Create account with Google' : 'Continue with Google'}</span>
+      </button>
+
+      {showSetup && (
+        <div className="mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
+          <p className="font-semibold text-[var(--ink)]">Enable real Google OAuth in 1 step:</p>
+          <ol className="mt-1.5 list-decimal space-y-1 pl-4">
+            <li>Create an OAuth 2.0 Web Client ID in Google Cloud Console.</li>
+            <li>
+              Add Authorized JS origin: <code className="font-mono-num text-[11px] text-[var(--ink)]">{window.location.origin}</code>
+            </li>
+            <li>
+              Add to <code className="font-mono-num text-[11px] text-[var(--ink)]">.env</code> and restart:
+            </li>
+          </ol>
+          <code className="font-mono-num mt-2 block rounded-lg bg-[#1c1917] px-2.5 py-1.5 text-[10.5px] text-[#faf8f5]">
+            GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
+          </code>
+        </div>
+      )}
+
+      <div className="mt-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-subtle)]">
+        <span className="h-px flex-1 bg-[var(--border)]" />
+        <span>or use email</span>
+        <span className="h-px flex-1 bg-[var(--border)]" />
+      </div>
+    </div>
+  );
+}
+
 export function ProfileAuthDialog({
   open,
   onClose,
   user,
+  googleClientId,
   onAuthenticated,
   onProfileUpdated,
   onLogout,
@@ -109,7 +255,8 @@ export function ProfileAuthDialog({
   open: boolean;
   onClose: () => void;
   user: UserProfile | null;
-  onAuthenticated: (token: string, user: UserProfile) => void;
+  googleClientId: string | null;
+  onAuthenticated: (token: string, user: UserProfile, isNewGoogleUser?: boolean) => void;
   onProfileUpdated: (user: UserProfile) => void;
   onLogout: () => void;
 }) {
@@ -118,6 +265,7 @@ export function ProfileAuthDialog({
   const [showPwd, setShowPwd] = useState(false);
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
+  const [onboardingNotice, setOnboardingNotice] = useState(false);
 
   // Profile fields
   const [name, setName] = useState(user?.name ?? '');
@@ -146,6 +294,26 @@ export function ProfileAuthDialog({
     setError('');
   }, [user, open]);
 
+  const handleGoogleCredential = async (credential: string) => {
+    setSaving(true);
+    setError('');
+    try {
+      const res = await api.loginWithGoogle(credential);
+      onAuthenticated(res.token, res.user, res.is_new_user);
+      if (res.is_new_user) {
+        setOnboardingNotice(true);
+        setTab('profile');
+      } else {
+        setOnboardingNotice(false);
+        onClose();
+      }
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Google sign-in failed');
+    } finally {
+      setSaving(false);
+    }
+  };
+
   const toggleAllergen = (a: Allergen) => {
     setAllergens((prev) => (prev.includes(a) ? prev.filter((x) => x !== a) : [...prev, a]));
   };
@@ -163,6 +331,7 @@ export function ProfileAuthDialog({
         allergens,
         budget: Math.max(100, Number(budget) || 500),
       });
+      setOnboardingNotice(false);
       onProfileUpdated(res.user);
       onClose();
     } catch (err) {
@@ -272,7 +441,14 @@ export function ProfileAuthDialog({
         )}
 
         {tab === 'login' && (
-          <form onSubmit={handleLogin} className="space-y-4">
+          <>
+            <GoogleAuthButton
+              clientId={googleClientId}
+              mode="login"
+              onCredential={handleGoogleCredential}
+              onError={setError}
+            />
+            <form onSubmit={handleLogin} className="space-y-4">
             <div>
               <label htmlFor="login-email" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
                 Email
@@ -329,9 +505,30 @@ export function ProfileAuthDialog({
               {saving ? 'Signing in…' : 'Sign in'}
             </button>
           </form>
+          </>
         )}
 
         {(tab === 'profile' || tab === 'signup') && (
+          <>
+            {tab === 'signup' && (
+              <GoogleAuthButton
+                clientId={googleClientId}
+                mode="signup"
+                onCredential={handleGoogleCredential}
+                onError={setError}
+              />
+            )}
+            {tab === 'profile' && onboardingNotice && (
+              <div role="status" className="mb-4 rounded-xl border border-[#b9e2c8] bg-[var(--veg-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--veg)]">
+                Welcome! Your Google account is connected. Confirm your city, diet, allergens, and delivery address below.
+              </div>
+            )}
+            {tab === 'profile' && user?.auth_provider === 'google' && !onboardingNotice && (
+              <div className="mb-4 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+                <GoogleMark />
+                <span>Signed in with Google ({user.email})</span>
+              </div>
+            )}
           <form onSubmit={tab === 'profile' ? handleSaveProfile : handleSignup} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
@@ -520,6 +717,7 @@ export function ProfileAuthDialog({
               </button>
             </div>
           </form>
+          </>
         )}
       </div>
     </dialog>

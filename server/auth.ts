@@ -25,6 +25,8 @@ interface UserRow {
   allergens_json: string;
   budget: number;
   is_eval: number;
+  auth_provider?: string | null;
+  avatar_url?: string | null;
   created_at: string;
 }
 
@@ -39,6 +41,12 @@ export function rowToUserProfile(row: UserRow): UserProfile {
     allergens = [];
   }
   const coords = CITY_COORDS[row.city] ?? CITY_COORDS.Bengaluru;
+  const provider =
+    row.auth_provider === 'google' || row.auth_provider === 'eval'
+      ? row.auth_provider
+      : row.is_eval
+        ? 'eval'
+        : 'local';
   return {
     id: row.id,
     email: row.email,
@@ -50,6 +58,8 @@ export function rowToUserProfile(row: UserRow): UserProfile {
     diet: safeDiet,
     allergens,
     budget: row.budget,
+    auth_provider: provider,
+    avatar_url: row.avatar_url ?? null,
     is_eval: Boolean(row.is_eval),
     created_at: row.created_at,
   };
@@ -63,7 +73,7 @@ export function getUserByToken(token: string | null | undefined): UserProfile | 
   const row = db
     .prepare(`
       SELECT u.id, u.email, u.name, u.city, u.address, u.lat, u.lng,
-             u.diet, u.allergens_json, u.budget, u.is_eval, u.created_at,
+             u.diet, u.allergens_json, u.budget, u.is_eval, u.auth_provider, u.avatar_url, u.created_at,
              s.expires_at
       FROM sessions s
       JOIN users u ON u.id = s.user_id
@@ -83,7 +93,7 @@ export function getUserById(userId: string): UserProfile | null {
   const row = db
     .prepare(`
       SELECT id, email, name, city, address, lat, lng,
-             diet, allergens_json, budget, is_eval, created_at
+             diet, allergens_json, budget, is_eval, auth_provider, avatar_url, created_at
       FROM users WHERE id = ?
     `)
     .get(userId) as UserRow | undefined;
