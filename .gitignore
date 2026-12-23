@@ -1,0 +1,11 @@
+node_modules/
+dist/
+dist-server/
+data/twiggy.db
+data/twiggy.db-wal
+data/twiggy.db-shm
+.env
+.env.local
+*.log
+.DS_Store
+evals/last-run.json

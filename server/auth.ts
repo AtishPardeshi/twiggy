@@ -1,0 +1,126 @@
+import type { Request, Response, NextFunction } from 'express';
+import { getDb } from './db.js';
+import type { Allergen, Diet, UserProfile } from './types.js';
+import { normalizeAllergenList } from './security.js';
+import { ALL_DIETS, CITY_COORDS } from './types.js';
+
+declare global {
+  namespace Express {
+    interface Request {
+      user?: UserProfile;
+      token?: string;
+    }
+  }
+}
+
+interface UserRow {
+  id: string;
+  email: string;
+  name: string;
+  city: string;
+  address: string;
+  lat: number;
+  lng: number;
+  diet: string;
+  allergens_json: string;
+  budget: number;
+  is_eval: number;
+  created_at: string;
+}
+
+export function rowToUserProfile(row: UserRow): UserProfile {
+  const safeDiet: Diet = (ALL_DIETS as string[]).includes(row.diet)
+    ? (row.diet as Diet)
+    : 'veg';
+  let allergens: Allergen[] = [];
+  try {
+    allergens = normalizeAllergenList(JSON.parse(row.allergens_json));
+  } catch {
+    allergens = [];
+  }
+  const coords = CITY_COORDS[row.city] ?? CITY_COORDS.Bengaluru;
+  return {
+    id: row.id,
+    email: row.email,
+    name: row.name,
+    city: row.city,
+    address: row.address || coords.address,
+    lat: Number.isFinite(row.lat) ? row.lat : coords.lat,
+    lng: Number.isFinite(row.lng) ? row.lng : coords.lng,
+    diet: safeDiet,
+    allergens,
+    budget: row.budget,
+    is_eval: Boolean(row.is_eval),
+    created_at: row.created_at,
+  };
+}
+
+export function getUserByToken(token: string | null | undefined): UserProfile | null {
+  if (!token || typeof token !== 'string') return null;
+  const trimmed = token.trim();
+  if (!trimmed) return null;
+  const db = getDb();
+  const row = db
+    .prepare(`
+      SELECT u.id, u.email, u.name, u.city, u.address, u.lat, u.lng,
+             u.diet, u.allergens_json, u.budget, u.is_eval, u.created_at,
+             s.expires_at
+      FROM sessions s
+      JOIN users u ON u.id = s.user_id
+      WHERE s.token = ?
+    `)
+    .get(trimmed) as (UserRow & { expires_at: string | null }) | undefined;
+
+  if (!row) return null;
+  if (row.expires_at && new Date(row.expires_at).getTime() < Date.now()) {
+    return null;
+  }
+  return rowToUserProfile(row);
+}
+
+export function getUserById(userId: string): UserProfile | null {
+  const db = getDb();
+  const row = db
+    .prepare(`
+      SELECT id, email, name, city, address, lat, lng,
+             diet, allergens_json, budget, is_eval, created_at
+      FROM users WHERE id = ?
+    `)
+    .get(userId) as UserRow | undefined;
+  if (!row) return null;
+  return rowToUserProfile(row);
+}
+
+export function extractBearerToken(req: Request): string | null {
+  const auth = req.headers.authorization;
+  if (typeof auth === 'string' && auth.toLowerCase().startsWith('bearer ')) {
+    const token = auth.slice(7).trim();
+    if (token) return token;
+  }
+  if (typeof req.query.token === 'string' && req.query.token.trim()) {
+    return req.query.token.trim();
+  }
+  return null;
+}
+
+export function requireAuth(req: Request, res: Response, next: NextFunction): void {
+  const token = extractBearerToken(req);
+  if (!token) {
+    res.status(401).json({
+      error: 'Authentication required. Provide Authorization: Bearer <token>.',
+      code: 'AUTH_REQUIRED',
+    });
+    return;
+  }
+  const user = getUserByToken(token);
+  if (!user) {
+    res.status(401).json({
+      error: 'Invalid or expired bearer token.',
+      code: 'AUTH_INVALID',
+    });
+    return;
+  }
+  req.user = user;
+  req.token = token;
+  next();
+}
