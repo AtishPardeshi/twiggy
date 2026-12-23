@@ -71,6 +71,7 @@ export interface UserProfile {
   diet: Diet;
   allergens: Allergen[];
   budget: number;
+  language?: string;
   auth_provider?: 'local' | 'google' | 'eval';
   avatar_url?: string | null;
   is_eval: boolean;

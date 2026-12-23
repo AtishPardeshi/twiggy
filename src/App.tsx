@@ -17,6 +17,7 @@ import type {
   CartView,
   ChatBubble,
   DishView,
+  IndianLanguage,
   MemoryItem,
   OrderView,
   RestaurantView,
@@ -33,6 +34,7 @@ import {
   ToolTracePanel,
 } from './components/Cards';
 import { GroupOrderDialog, McpConfigDialog, ProfileAuthDialog } from './components/Dialogs';
+import { LanguagePicker } from './components/LanguagePicker';
 import { RightPanel } from './components/RightPanel';
 
 interface SpeechRecognitionInstance {
@@ -62,6 +64,8 @@ export default function App() {
   const [token, setToken] = useState<string>(getStoredToken() ?? '');
   const [booting, setBooting] = useState(true);
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
+  const [languages, setLanguages] = useState<IndianLanguage[]>([]);
+  const [replyLang, setReplyLang] = useState<string>('en');
 
   const [messages, setMessages] = useState<ChatBubble[]>([]);
   const [input, setInput] = useState('');
@@ -115,6 +119,7 @@ export default function App() {
       setStoredToken(activeToken);
       setToken(activeToken);
       setUser(activeUser);
+      if (activeUser.language) setReplyLang(activeUser.language);
       const [histRes] = await Promise.all([api.getChatHistory(), refreshData()]);
       const restored: ChatBubble[] = histRes.messages.map((m) => ({
         id: m.id,
@@ -142,7 +147,10 @@ export default function App() {
     (async () => {
       try {
         const meta = await api.meta();
-        if (active) setGoogleClientId(meta.google_client_id);
+        if (active) {
+          setGoogleClientId(meta.google_client_id);
+          setLanguages(meta.languages ?? []);
+        }
 
         const existing = getStoredToken();
         if (existing) {
@@ -193,13 +201,27 @@ export default function App() {
     chatEndRef.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, sending]);
 
+  const activeLangMeta = languages.find((l) => l.code === replyLang);
+
+  const handleLanguageChange = async (code: string) => {
+    setReplyLang(code);
+    const meta = languages.find((l) => l.code === code);
+    try {
+      const res = await api.updateProfile({ language: code });
+      setUser(res.user);
+      showToast(`Replies switched to ${meta?.nativeName ?? code}`);
+    } catch {
+      // still keep local language active for next turn
+    }
+  };
+
   const speakIfEnabled = (text: string) => {
     if (!voiceOutput || !('speechSynthesis' in window)) return;
     try {
       window.speechSynthesis.cancel();
       const plain = text.replace(/[*_`•#]/g, '').slice(0, 320);
       const utter = new SpeechSynthesisUtterance(plain);
-      utter.lang = 'en-IN';
+      utter.lang = activeLangMeta?.speechLang ?? 'en-IN';
       window.speechSynthesis.speak(utter);
     } catch {
       // ignore TTS error
@@ -285,7 +307,7 @@ export default function App() {
             content: msg,
           }));
         },
-      });
+      }, replyLang);
     } catch (err) {
       patchBot((b) => ({
         ...b,
@@ -314,7 +336,7 @@ export default function App() {
       return;
     }
     const rec = new SR();
-    rec.lang = 'en-IN';
+    rec.lang = activeLangMeta?.speechLang ?? 'en-IN';
     rec.interimResults = false;
     rec.onresult = (e) => {
       const transcript = e.results?.[0]?.[0]?.transcript;
@@ -434,6 +456,12 @@ export default function App() {
               New chat
             </button>
           )}
+
+          <LanguagePicker
+            languages={languages}
+            value={replyLang}
+            onChange={handleLanguageChange}
+          />
 
           <button
             type="button"
@@ -562,7 +590,10 @@ export default function App() {
                       <div className="w-full max-w-[92%]">
                         {m.tool_calls && m.tool_calls.length > 0 && <ToolTracePanel traces={m.tool_calls} />}
 
-                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
+                        <div
+                          className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5"
+                          dir={activeLangMeta?.rtl ? 'rtl' : undefined}
+                        >
                           {m.status && m.streaming && (
                             <div className="mb-1 flex items-center gap-2 text-[12.5px] text-[var(--ink-muted)]">
                               <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />

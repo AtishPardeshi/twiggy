@@ -36,6 +36,16 @@ export const ALL_CITIES = [
   'Pune',
 ];
 
+export interface IndianLanguage {
+  code: string;
+  name: string;
+  nativeName: string;
+  script: string;
+  speechLang: string;
+  rtl?: boolean;
+  group: 'popular' | 'scheduled';
+}
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -47,6 +57,7 @@ export interface UserProfile {
   diet: Diet;
   allergens: Allergen[];
   budget: number;
+  language?: string;
   auth_provider?: 'local' | 'google' | 'eval';
   avatar_url?: string | null;
   is_eval: boolean;

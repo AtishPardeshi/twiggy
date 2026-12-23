@@ -57,6 +57,7 @@ import {
   type Diet,
   type OrderView,
 } from './types.js';
+import { getLanguageMeta, INDIAN_LANGUAGES, LANGUAGE_CODES } from './i18n.js';
 
 const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
@@ -119,6 +120,7 @@ app.get('/api/meta', (_req, res) => {
     ...listCitiesAndCuisines(),
     diets: ALL_DIETS,
     allergens: ALL_ALLERGENS,
+    languages: INDIAN_LANGUAGES,
     google_client_id: process.env.GOOGLE_CLIENT_ID?.trim() || null,
     agent: getActiveProviderInfo(),
   });
@@ -429,6 +431,7 @@ app.put('/api/profile', requireAuth, (req, res) => {
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
       allergens: z.array(z.string()).optional(),
       budget: z.number().positive().max(50000).optional(),
+      language: z.string().optional(),
     });
     const data = schema.parse(req.body);
     const current = req.user!;
@@ -439,11 +442,12 @@ app.put('/api/profile', requireAuth, (req, res) => {
     const coords = CITY_COORDS[cityKey] ?? { lat: current.lat, lng: current.lng, address: current.address };
     const nextAddress = data.address?.trim() || (cityKey !== current.city ? coords.address : current.address);
     const nextAllergens = data.allergens ? normalizeAllergenList(data.allergens) : current.allergens;
+    const nextLang = data.language && LANGUAGE_CODES.has(data.language) ? data.language : (current.language ?? 'en');
 
     const db = getDb();
     db.prepare(`
       UPDATE users
-      SET name = ?, city = ?, address = ?, lat = ?, lng = ?, diet = ?, allergens_json = ?, budget = ?
+      SET name = ?, city = ?, address = ?, lat = ?, lng = ?, diet = ?, allergens_json = ?, budget = ?, language = ?
       WHERE id = ?
     `).run(
       data.name?.trim() || current.name,
@@ -454,6 +458,7 @@ app.put('/api/profile', requireAuth, (req, res) => {
       data.diet ?? current.diet,
       JSON.stringify(nextAllergens),
       Math.round(data.budget ?? current.budget),
+      nextLang,
       current.id,
     );
 
@@ -708,6 +713,7 @@ app.delete('/api/chat/history', requireAuth, (req, res) => {
 app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
   const schema = z.object({
     message: z.string().min(1).max(1000),
+    language: z.string().optional(),
   });
   const parsed = schema.safeParse(req.body);
   if (!parsed.success) {
@@ -715,6 +721,7 @@ app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
     return;
   }
 
+  const effectiveLang = getLanguageMeta(parsed.data.language ?? req.user!.language ?? 'en').code;
   const wantsJson = req.headers.accept?.includes('application/json') && !req.headers.accept?.includes('text/event-stream');
   const port = Number(process.env.PORT || 3000);
   const mcpUrl = process.env.MCP_SELF_URL || `http://127.0.0.1:${port}/mcp`;
@@ -725,6 +732,7 @@ app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
       user: req.user!,
       bearerToken: req.token!,
       message: parsed.data.message,
+      language: effectiveLang,
       mcpUrl,
       emit: (e) => events.push(e),
       persist: true,
@@ -747,6 +755,7 @@ app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
       user: req.user!,
       bearerToken: req.token!,
       message: parsed.data.message,
+      language: effectiveLang,
       mcpUrl,
       emit: (event) => send(event.type, event),
       persist: true,

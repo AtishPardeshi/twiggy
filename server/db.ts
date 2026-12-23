@@ -44,6 +44,7 @@ function initSchema(db: DatabaseSync): void {
       diet TEXT NOT NULL DEFAULT 'veg',
       allergens_json TEXT NOT NULL DEFAULT '[]',
       budget INTEGER NOT NULL DEFAULT 500,
+      language TEXT NOT NULL DEFAULT 'en',
       is_eval INTEGER NOT NULL DEFAULT 0,
       auth_provider TEXT NOT NULL DEFAULT 'local',
       google_sub TEXT,
@@ -237,6 +238,9 @@ function initSchema(db: DatabaseSync): void {
   }
   if (!colNames.has('avatar_url')) {
     db.exec('ALTER TABLE users ADD COLUMN avatar_url TEXT;');
+  }
+  if (!colNames.has('language')) {
+    db.exec("ALTER TABLE users ADD COLUMN language TEXT NOT NULL DEFAULT 'en';");
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;');
 }

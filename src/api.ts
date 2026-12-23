@@ -2,6 +2,7 @@ import type {
   CartView,
   DishView,
   GroupOrderView,
+  IndianLanguage,
   MemoryItem,
   OrderPreview,
   OrderView,
@@ -72,6 +73,7 @@ export const api = {
     apiFetch<{
       cities: string[];
       cuisines: string[];
+      languages: IndianLanguage[];
       google_client_id: string | null;
       agent: { provider: string; model: string; live: boolean };
     }>('/api/meta', {}, null),
@@ -110,7 +112,9 @@ export const api = {
 
   getProfile: () => apiFetch<{ user: UserProfile; token: string }>('/api/profile'),
 
-  updateProfile: (payload: Partial<Pick<UserProfile, 'name' | 'city' | 'address' | 'diet' | 'allergens' | 'budget'>>) =>
+  updateProfile: (
+    payload: Partial<Pick<UserProfile, 'name' | 'city' | 'address' | 'diet' | 'allergens' | 'budget' | 'language'>>,
+  ) =>
     apiFetch<{ user: UserProfile }>('/api/profile', {
       method: 'PUT',
       body: JSON.stringify(payload),
@@ -218,7 +222,11 @@ export interface ChatStreamCallbacks {
   onError?: (message: string) => void;
 }
 
-export async function streamChatMessage(message: string, cb: ChatStreamCallbacks): Promise<void> {
+export async function streamChatMessage(
+  message: string,
+  cb: ChatStreamCallbacks,
+  language?: string,
+): Promise<void> {
   const token = getStoredToken();
   const res = await fetch('/api/chat', {
     method: 'POST',
@@ -227,7 +235,7 @@ export async function streamChatMessage(message: string, cb: ChatStreamCallbacks
       Accept: 'text/event-stream',
       ...(token ? { Authorization: `Bearer ${token}` } : {}),
     },
-    body: JSON.stringify({ message }),
+    body: JSON.stringify({ message, language }),
   });
 
   if (!res.ok || !res.body) {

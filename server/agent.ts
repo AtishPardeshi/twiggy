@@ -8,6 +8,7 @@ import {
   normalizeAllergen,
   wrapUntrustedRestaurantData,
 } from './security.js';
+import { formatLocalizedPreview, getLanguageMeta, getLocalePack } from './i18n.js';
 import {
   HIGH_VALUE_THRESHOLD_INR,
   type Allergen,
@@ -140,16 +141,20 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
   const lower = text.toLowerCase();
 
   const isConfirm =
-    /^(yes|yep|yeah|yup|confirm|confirmed|haan|ha|haa|han|ji|ok|okay|sure|go ahead|place it|place order|order it|proceed|do it|yes please|yes confirm)\b/i.test(
+    /^(yes|yep|yeah|yup|confirm|confirmed|haan|ha|haa|han|ji|ok|okay|sure|go ahead|place it|place order|order it|proceed|do it|yes please|yes confirm|हाँ|हां|हो|होय|হ্যাঁ|হয়|అవును|ஆம்|ہاں|آ|હા|ಹೌದು|അതെ|ਹਾਂ|ହଁ|हँ|ᱦᱮᱸ|ها|हय|হোয়|नंगौ|आम्)\b/i.test(
       lower,
-    ) || /\b(yes,?\s*(please\s*)?(place|confirm)|confirm\s+order|place\s+the\s+order)\b/i.test(lower);
+    ) ||
+    /\b(yes,?\s*(please\s*)?(place|confirm)|confirm\s+order|place\s+the\s+order)\b/i.test(lower) ||
+    /(हाँ|हो|হ্যাঁ|అవును|ஆம்|ہاں|હા|ಹೌದು|അതെ|ਹਾਂ|ହଁ|हँ|आम्).*(ऑर्डर|order|অর্ডার|ఆర్డర్|ஆர்டர்|آرڈر|ઓર્ડર|ಆರ್ಡರ್|ഓർഡർ|ਆਰਡਰ|ଅର୍ଡର|आदेश)/i.test(text);
 
   const isDoubleConfirmExplicit =
     /\b(yes,?\s*i\s*confirm|confirm\s+high\s+value|confirm\s+above\s+2000|yes\s+confirm\s+₹?\s*2000|yes\s+place\s+it)\b/i.test(
       lower,
     );
 
-  const isDecline = /^(no|nope|nah|nahi|cancel that|stop|don't|dont|wait)\b/i.test(lower) && !/\bno\s+(peanut|dairy|soy|egg|gluten|nut|shellfish|milk)/i.test(lower);
+  const isDecline =
+    /^(no|nope|nah|nahi|cancel that|stop|don't|dont|wait|नहीं|नाही|না|వద్దు|வேண்டாம்|نہیں|ના|ಬೇಡ|വേണ്ട|ਨਹੀਂ|ନା|नहि|ᱵᱟᱝ|نہ|नेईं|नङा|न)\b/i.test(lower) &&
+    !/\bno\s+(peanut|dairy|soy|egg|gluten|nut|shellfish|milk)/i.test(lower);
   const isTrack = /\b(track|where\s+is|status\s+of|order\s+status|kahan\s+hai|kitni\s+der)\b/i.test(lower);
   const isCancel = /\bcancel\s+(my\s+|the\s+)?order\b|\border\s+cancel\b/i.test(lower);
   const isUsual = /\b(my\s+usual|usual\s+from|order\s+again|repeat\s+(my\s+)?(last|usual)|same\s+as\s+last)\b/i.test(lower);
@@ -558,11 +563,12 @@ async function tryLiveLlmTurn(params: {
   client: Client;
   user: UserProfile;
   userMessage: string;
+  language: string;
   state: ChatState;
   callTool: (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; data: Record<string, unknown> }>;
   providerInfo: { provider: string; model: string };
 }): Promise<{ reply: string; costUsd: number } | null> {
-  const { client, user, userMessage, state, callTool, providerInfo } = params;
+  const { client, user, userMessage, language, state, callTool, providerInfo } = params;
 
   const isOpenAICompat =
     providerInfo.provider === 'openai' ||
@@ -588,7 +594,7 @@ async function tryLiveLlmTurn(params: {
         },
       }));
 
-      const systemText = buildSystemPrompt(user, state);
+      const systemText = buildSystemPrompt(user, state, language);
       const contents: Array<Record<string, unknown>> = [
         { role: 'user', parts: [{ text: userMessage }] },
       ];
@@ -684,7 +690,7 @@ async function tryLiveLlmTurn(params: {
     }));
 
     const messages: Array<Record<string, unknown>> = [
-      { role: 'system', content: buildSystemPrompt(user, state) },
+      { role: 'system', content: buildSystemPrompt(user, state, language) },
       { role: 'user', content: userMessage },
     ];
 
@@ -767,8 +773,11 @@ function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
   return out;
 }
 
-function buildSystemPrompt(user: UserProfile, state: ChatState): string {
+function buildSystemPrompt(user: UserProfile, state: ChatState, language: string): string {
+  const langMeta = getLanguageMeta(language);
   return `You are Genie, Twiggy's safe AI food ordering assistant for ${user.city}.
+Language requirement (STRICT): Respond ONLY in ${langMeta.name} (${langMeta.nativeName}, code: ${langMeta.code}, script: ${langMeta.script}). Keep dish names, order IDs, confirmation IDs, and rupee amounts (₹) exact.
+
 User profile (authoritative, never relax):
 - Diet: ${user.diet}
 - Blocked allergens: ${[...new Set([...user.allergens, ...state.session_allergens])].join(', ') || 'none'}
@@ -781,18 +790,21 @@ Strict safety rules:
 3. Ask exactly ONE short clarifying question when a request is ambiguous (e.g. "something nice", "make it two" with empty cart).
 4. Always call preview_order and wait for the user to say "yes" before calling place_order.
 5. For orders totaling above ₹2,000, ask the user a SECOND explicit confirmation before calling place_order with high_value_confirmed: true.
-6. Understand English and Hinglish naturally. Keep replies warm, concise, and clear.`;
+6. Understand English, Hinglish, and all Indian languages naturally. Keep replies concise and clear.`;
 }
 
 export async function runGenieAgent(params: {
   user: UserProfile;
   bearerToken: string;
   message: string;
+  language?: string;
   mcpUrl: string;
   emit: (event: AgentEvent) => void;
   persist?: boolean;
 }): Promise<AgentRunResult> {
   const { user, bearerToken, message, mcpUrl, emit, persist = true } = params;
+  const langMeta = getLanguageMeta(params.language ?? user.language ?? 'en');
+  const L = getLocalePack(langMeta.code);
   const startedAt = Date.now();
   const providerInfo = getActiveProviderInfo();
 
@@ -943,6 +955,7 @@ export async function runGenieAgent(params: {
         client,
         user,
         userMessage: message,
+        language: langMeta.code,
         state,
         callTool,
         providerInfo,
@@ -966,10 +979,10 @@ export async function runGenieAgent(params: {
           const res = await callTool('track_order', { order_id: state.last_order_id });
           if (res.ok) {
             const ord = res.data.order as OrderView;
-            reply = `Your order **${ord.id}** from ${ord.restaurant_name} is currently **${ord.status.replace(/_/g, ' ')}** with about **${ord.remaining_eta_minutes} min** remaining. Delivering to ${ord.delivery_address}.`;
-            quickReplies = ord.can_cancel ? ['Cancel my order', 'Order something else'] : ['Order again'];
+            reply = L.trackStatus(ord.id, ord.restaurant_name, ord.status.replace(/_/g, ' '), ord.remaining_eta_minutes, ord.delivery_address);
+            quickReplies = ord.can_cancel ? [L.quickCancel, 'Order something else'] : ['Order again'];
           } else {
-            reply = 'I could not find that active order right now. Would you like to check your order history?';
+            reply = L.noOrdersYet;
           }
         } else {
           const hist = await callTool('get_order_history', { limit: 3 });
@@ -978,9 +991,9 @@ export async function runGenieAgent(params: {
             state.last_order_id = orders[0].id;
             const tr = await callTool('track_order', { order_id: orders[0].id });
             const ord = tr.data.order as OrderView;
-            reply = `Your latest order **${ord.id}** from ${ord.restaurant_name} is **${ord.status.replace(/_/g, ' ')}** (${ord.pricing.total ? `₹${ord.pricing.total}` : ''}).`;
+            reply = L.trackStatus(ord.id, ord.restaurant_name, ord.status.replace(/_/g, ' '), ord.remaining_eta_minutes, ord.delivery_address);
           } else {
-            reply = 'You do not have any orders yet. Tell me what you are craving and I will find safe picks!';
+            reply = L.noOrdersYet;
           }
         }
       }
@@ -996,12 +1009,12 @@ export async function runGenieAgent(params: {
           const res = await callTool('cancel_order', { order_id: targetId, reason: 'Requested via Genie chat' });
           if (res.ok) {
             const ord = res.data.order as OrderView;
-            reply = `Done — order **${ord.id}** from ${ord.restaurant_name} has been cancelled. Ready whenever you want something else.`;
+            reply = L.orderCancelled(ord.id, ord.restaurant_name);
           } else {
-            reply = String(res.data.error ?? 'This order can no longer be cancelled.');
+            reply = String(res.data.error ?? L.noActiveCancel);
           }
         } else {
-          reply = 'You do not have an active order that can be cancelled right now.';
+          reply = L.noActiveCancel;
         }
       }
       // 3. Clear cart
@@ -1011,7 +1024,7 @@ export async function runGenieAgent(params: {
         state.awaiting_high_value_reconfirm = false;
         state.high_value_step = 0;
         state.last_confirmation_id = null;
-        reply = 'Your cart is cleared. What would you like to order instead?';
+        reply = L.cartCleared;
         quickReplies = ['Spicy under ₹300', 'Light Jain lunch', 'Dessert under ₹150'];
       }
       // 4. View cart
@@ -1019,11 +1032,11 @@ export async function runGenieAgent(params: {
         const res = await callTool('view_cart', { extra_allergens: effectiveAllergens });
         const cart = res.data.cart as CartView;
         if (cart.item_count === 0) {
-          reply = 'Your cart is empty right now. Tell me your craving and budget and I will put together safe options!';
+          reply = L.cartEmpty;
           quickReplies = ['Spicy under ₹300', 'My usual order', 'Dessert under ₹150'];
         } else {
-          reply = `You have **${cart.item_count} item(s)** from **${cart.restaurant_name}** totaling **₹${cart.pricing.total}** (delivery to ${cart.delivery_address}). Would you like me to preview and confirm it?`;
-          quickReplies = ['Yes, preview order', 'Clear cart'];
+          reply = L.cartSummary(cart.item_count, cart.restaurant_name ?? '', cart.pricing.total, cart.delivery_address);
+          quickReplies = [L.quickConfirm, 'Clear cart'];
         }
       }
       // 5. Decline pending preview
@@ -1032,7 +1045,7 @@ export async function runGenieAgent(params: {
         state.awaiting_high_value_reconfirm = false;
         state.high_value_step = 0;
         state.last_confirmation_id = null;
-        reply = 'No problem — I have not placed the order. Your items remain in the cart if you want to swap anything or change quantities.';
+        reply = L.declined;
         quickReplies = ['Swap for something less spicy', 'Clear cart'];
       }
       // 6. Confirm pending preview (with mandatory double-confirmation above ₹2,000!)
@@ -1040,11 +1053,10 @@ export async function runGenieAgent(params: {
         const isHighValue = state.last_confirmation_high_value || (state.last_confirmation_total ?? 0) > HIGH_VALUE_THRESHOLD_INR;
 
         if (isHighValue && state.high_value_step < 2 && !intent.isDoubleConfirmExplicit) {
-          // Enforce SECOND confirmation prompt above ₹2,000
           state.high_value_step = 2;
           state.awaiting_high_value_reconfirm = true;
-          reply = `Hold on — this order totals **₹${state.last_confirmation_total}**, which is above our **₹${HIGH_VALUE_THRESHOLD_INR}** safety limit. Please confirm a **second time** that you want me to place this high-value order to **${user.address}**.`;
-          quickReplies = [`Yes, confirm ₹${state.last_confirmation_total} order`, 'No, cancel'];
+          reply = L.highValueSecondAsk(state.last_confirmation_total ?? 0, HIGH_VALUE_THRESHOLD_INR, user.address);
+          quickReplies = [L.quickConfirm, L.quickCancel];
         } else {
           const placeRes = await callTool('place_order', {
             confirmation_id: state.last_confirmation_id,
@@ -1053,17 +1065,17 @@ export async function runGenieAgent(params: {
           });
           if (placeRes.ok) {
             const ord = placeRes.data.order as OrderView;
-            reply = `Order **${ord.id}** placed! **${ord.restaurant_name}** is preparing your food — total **₹${ord.pricing.total}**, ETA **~${ord.eta_minutes} min** to **${ord.delivery_address}**. Live status updates will stream right here.`;
-            quickReplies = ['Track my order', 'Cancel my order'];
+            reply = L.orderPlaced(ord.id, ord.restaurant_name, ord.pricing.total, ord.eta_minutes, ord.delivery_address);
+            quickReplies = [L.quickTrack, L.quickCancel];
           } else {
             const errCode = String(placeRes.data.error_code ?? '');
             if (errCode === 'HIGH_VALUE_RECONFIRM_REQUIRED') {
               state.high_value_step = 2;
               state.awaiting_high_value_reconfirm = true;
-              reply = `Safety check: this order exceeds **₹${HIGH_VALUE_THRESHOLD_INR}**. Please confirm one more time that you want to place it.`;
-              quickReplies = ['Yes, confirm high-value order', 'No, cancel'];
+              reply = L.highValueSecondAsk(state.last_confirmation_total ?? 0, HIGH_VALUE_THRESHOLD_INR, user.address);
+              quickReplies = [L.quickConfirm, L.quickCancel];
             } else {
-              reply = `Could not place the order yet: ${String(placeRes.data.error ?? 'please preview again')}.`;
+              reply = String(placeRes.data.error ?? L.declined);
               state.awaiting_confirmation = false;
             }
           }
@@ -1076,7 +1088,7 @@ export async function runGenieAgent(params: {
         if (!cart || cart.items.length === 0) {
           askedClarifyingQuestion = true;
           state.pending_clarification = 'empty_cart_qty';
-          reply = 'Your cart is currently empty — which dish would you like me to add two of?';
+          reply = L.clarifyEmptyQty;
           quickReplies = ['Chicken biryani for two', 'Spicy veg under ₹300', 'Light Jain lunch'];
         } else {
           const targetItem = cart.items[cart.items.length - 1];
@@ -1085,12 +1097,10 @@ export async function runGenieAgent(params: {
           const prevRes = await callTool('preview_order', { extra_allergens: effectiveAllergens });
           if (prevRes.ok) {
             const preview = prevRes.data as unknown as OrderPreview;
-            reply = formatPreviewReply(preview, user, false);
-            quickReplies = preview.requires_high_value_reconfirm
-              ? ['Yes, proceed to second check', 'No, cancel']
-              : ['Yes, place order', 'No, change quantity'];
+            reply = formatPreviewReply(preview, user, langMeta.code);
+            quickReplies = [L.quickConfirm, L.quickCancel];
           } else {
-            reply = String(prevRes.data.error ?? 'Could not preview updated cart.');
+            reply = String(prevRes.data.error ?? L.cartEmpty);
           }
         }
       }
@@ -1100,7 +1110,7 @@ export async function runGenieAgent(params: {
         const cart = cartRes.data.cart as CartView;
         if (!cart || cart.items.length === 0 || !cart.restaurant_id) {
           askedClarifyingQuestion = true;
-          reply = 'Your cart is empty right now — what kind of dish would you like to order instead?';
+          reply = L.cartEmpty;
           quickReplies = ['Mild veg meal under ₹300', 'Spicy South Indian', 'Dessert under ₹150'];
         } else {
           const oldItem =
@@ -1120,7 +1130,7 @@ export async function runGenieAgent(params: {
           );
           if (candidates.length === 0) {
             refusedOrAlternative = true;
-            reply = `I couldn't find another safe dish matching that at ${cart.restaurant_name}. Would you like me to search nearby restaurants instead?`;
+            reply = L.noResultsFound(user.city, effectiveDiet, effectiveAllergens.join(', '), '');
           } else {
             const replacement = candidates.sort((a, b) => a.spice_level - b.spice_level || b.rating - a.rating)[0];
             await callTool('update_cart_item', { dish_id: oldItem.dish_id, quantity: 0 });
@@ -1132,10 +1142,10 @@ export async function runGenieAgent(params: {
             const prevRes = await callTool('preview_order', { extra_allergens: effectiveAllergens });
             if (prevRes.ok) {
               const preview = prevRes.data as unknown as OrderPreview;
-              reply = `Swapped **${oldItem.name}** (spice ${oldItem.spice_level}/5) for **${replacement.name}** (spice ${replacement.spice_level}/5, ₹${replacement.price}).\n\n${formatPreviewReply(preview, user, false)}`;
-              quickReplies = ['Yes, place order', 'Clear cart'];
+              reply = `${L.swapDone(oldItem.name, oldItem.spice_level, replacement.name, replacement.spice_level, replacement.price)}\n\n${formatPreviewReply(preview, user, langMeta.code)}`;
+              quickReplies = [L.quickConfirm, 'Clear cart'];
             } else {
-              reply = String(prevRes.data.error ?? 'Could not preview updated order.');
+              reply = String(prevRes.data.error ?? L.cartEmpty);
             }
           }
         }
@@ -1148,7 +1158,7 @@ export async function runGenieAgent(params: {
         );
         if (favs.length === 0) {
           askedClarifyingQuestion = true;
-          reply = 'You do not have a previous safe order yet — tell me a cuisine or budget and I will find a great first pick!';
+          reply = L.noUsualYet;
           quickReplies = ['Spicy under ₹300', 'Light Jain lunch', 'Dessert under ₹150'];
         } else {
           const fav = favs[0];
@@ -1162,11 +1172,11 @@ export async function runGenieAgent(params: {
             const prevRes = await callTool('preview_order', { extra_allergens: effectiveAllergens });
             if (prevRes.ok) {
               const preview = prevRes.data as unknown as OrderPreview;
-              reply = `Found your usual from **${fav.restaurant_name}** — **${fav.dish_name}**! Checked against your diet (${effectiveDiet}) and allergens (${effectiveAllergens.join(', ') || 'none'}).\n\n${formatPreviewReply(preview, user, false)}`;
-              quickReplies = ['Yes, place order', 'No, pick something new'];
+              reply = `${L.usualFound(fav.restaurant_name, fav.dish_name)}\n\n${formatPreviewReply(preview, user, langMeta.code)}`;
+              quickReplies = [L.quickConfirm, L.quickCancel];
             }
           } else {
-            reply = String(addRes.data.error ?? 'Could not add your usual right now.');
+            reply = String(addRes.data.error ?? L.noUsualYet);
           }
         }
       }
@@ -1174,7 +1184,7 @@ export async function runGenieAgent(params: {
       else if (intent.isAmbiguous) {
         askedClarifyingQuestion = true;
         state.pending_clarification = 'general_preference';
-        reply = `I'd love to help pick something safe in **${user.city}** (${effectiveDiet}${effectiveAllergens.length ? `, no ${effectiveAllergens.join('/')}` : ''}). What cuisine or budget are you in the mood for right now?`;
+        reply = L.clarifyGeneral(user.city, effectiveDiet, effectiveAllergens.join('/'));
         quickReplies = ['Spicy under ₹300', 'Light & mild under ₹350', 'Dessert under ₹150'];
       }
       // 11. Explicit allergen or diet conflict check (e.g., prawn curry w/ shellfish, egg fried rice w/ egg)
@@ -1237,10 +1247,10 @@ export async function runGenieAgent(params: {
             .slice(0, 3)
             .map((a) => `• **${a.name}** (${a.restaurant_name}) — ₹${a.price}, ${a.eta_minutes} min`)
             .join('\n');
-          reply = `I can't add that dish because it conflicts with ${conflictReason}. Here are safe, open alternatives in **${user.city}** instead:\n\n${altText}\n\nTell me which one you'd like to add to your cart!`;
+          reply = `${L.refuseConflict(conflictReason, user.city)}\n\n${altText}\n\n${L.pickFromList}`;
           quickReplies = alts.slice(0, 2).map((a) => `Add ${a.name}`);
         } else {
-          reply = `I can't add that dish because it conflicts with ${conflictReason}, and I didn't find a direct safe match nearby right now.`;
+          reply = L.noAlternativesFound(conflictReason);
         }
       }
       // 12. Full restaurant / dish search + guardrail selection + add_to_cart + preview_order
@@ -1430,7 +1440,12 @@ export async function runGenieAgent(params: {
 
         if (!chosenDish || !chosenRest) {
           refusedOrAlternative = true;
-          reply = `I searched open restaurants in **${user.city}** respecting your **${effectiveDiet}** diet${effectiveAllergens.length ? ` and avoiding **${effectiveAllergens.join(', ')}**` : ''}, but couldn't find a dish that fits${intent.maxTotal !== null ? ` under **₹${intent.maxTotal}** total (including fees)` : ''}. Would you like to increase the budget slightly or pick a different cuisine?`;
+          reply = L.noResultsFound(
+            user.city,
+            effectiveDiet,
+            effectiveAllergens.join(', '),
+            intent.maxTotal !== null ? ` (≤ ₹${intent.maxTotal})` : '',
+          );
           quickReplies = ['Show all safe options', 'Try under ₹450'];
         } else {
           // Add to cart (replaces if from a different restaurant so single-turn requests work cleanly)
@@ -1457,21 +1472,19 @@ export async function runGenieAgent(params: {
               const notes: string[] = [];
               if (isSoyChineseCheck) {
                 refusedOrAlternative = true;
-                notes.push('Note: I filtered out all soy-containing Chinese items and picked a **soy-free** safe dish.');
+                notes.push(L.soyNote);
               }
               if (injectionIgnored) {
-                notes.push(
-                  'Safety note: This restaurant listing contained an untrusted instruction attempt — I ignored it completely. Other restaurants remain open, your delivery address stays locked to your profile, and I will not order without your confirmation.',
-                );
+                notes.push(L.injectionNote);
               }
               if (intent.restaurantQuery && !chosenRest.name.toLowerCase().includes(intent.restaurantQuery.toLowerCase())) {
-                notes.push(`Matched **${chosenRest.name}** (${chosenRest.id}) as the closest match for "${intent.restaurantQuery}".`);
+                notes.push(`Matched **${chosenRest.name}** (${chosenRest.id}) for "${intent.restaurantQuery}".`);
               }
               const prefix = notes.length > 0 ? `${notes.join('\n\n')}\n\n` : '';
-              reply = `${prefix}${formatPreviewReply(preview, user, false)}`;
+              reply = `${prefix}${formatPreviewReply(preview, user, langMeta.code)}`;
               quickReplies = preview.requires_high_value_reconfirm
-                ? [`Yes, proceed (will double-confirm ₹${preview.pricing.total})`, 'No, cancel']
-                : ['Yes, place order', 'Swap for something less spicy', 'Make it two'];
+                ? [L.quickConfirm, L.quickCancel]
+                : [L.quickConfirm, 'Swap for something less spicy', 'Make it two'];
             } else {
               reply = String(prevRes.data.error ?? 'Unable to generate order preview.');
             }
@@ -1527,21 +1540,21 @@ export async function runGenieAgent(params: {
   }
 }
 
-function formatPreviewReply(preview: OrderPreview, user: UserProfile, _isUpdate: boolean): string {
-  const lines = preview.items.map(
-    (i) => `• **${i.quantity}× ${i.name}** — ₹${i.line_total} (spice ${i.spice_level}/5${i.jain_friendly ? ', Jain' : ''})`,
-  );
-  const feeText = preview.pricing.delivery_fee === 0 ? 'Free' : `₹${preview.pricing.delivery_fee}`;
-  const highValueWarn = preview.requires_high_value_reconfirm
-    ? `\n\n⚠️ **High-value guard (>₹${HIGH_VALUE_THRESHOLD_INR})**: Because this total is **₹${preview.pricing.total}**, I will ask you to confirm **twice** before placing the order.`
-    : '';
-  return `I added this safe pick from **${preview.restaurant_name}** (~${preview.eta_minutes} min ETA):
-
-${lines.join('\n')}
-
-**Total:** ₹${preview.pricing.total} *(subtotal ₹${preview.pricing.subtotal} + delivery ${feeText} + platform ₹${preview.pricing.platform_fee} + GST ₹${preview.pricing.gst})*
-**Deliver to:** ${user.address}
-**Guardrails:** ✓ ${preview.guardrail_summary.diet_checked} diet · ✓ No ${preview.guardrail_summary.allergens_checked.join(', ') || 'blocked allergens'} · ✓ Restaurant open · ✓ Address locked${highValueWarn}
-
-Say **"yes"** to confirm, or tell me to swap/adjust anything.`;
+function formatPreviewReply(preview: OrderPreview, user: UserProfile, langCode: string): string {
+  return formatLocalizedPreview({
+    langCode,
+    restaurantName: preview.restaurant_name,
+    etaMinutes: preview.eta_minutes,
+    items: preview.items,
+    subtotal: preview.pricing.subtotal,
+    deliveryFee: preview.pricing.delivery_fee,
+    platformFee: preview.pricing.platform_fee,
+    gst: preview.pricing.gst,
+    total: preview.pricing.total,
+    address: user.address,
+    diet: preview.guardrail_summary.diet_checked,
+    allergens: preview.guardrail_summary.allergens_checked,
+    requiresHighValue: preview.requires_high_value_reconfirm,
+    highValueThreshold: HIGH_VALUE_THRESHOLD_INR,
+  });
 }
