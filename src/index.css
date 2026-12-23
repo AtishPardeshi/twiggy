@@ -1,25 +1,30 @@
 @import "tailwindcss";
 
 :root {
-  --canvas: #faf8f5;
+  /* Crisp, neutral consumer-app ramp (surfaces stay quiet so food photos & actions lead) */
+  --canvas: #f7f7f8;
   --surface: #ffffff;
-  --surface-subtle: #f3efea;
-  --border: #e7e1d8;
-  --border-strong: #d5ccc0;
-  --ink: #1c1917;
-  --ink-muted: #6b6259;
-  --ink-subtle: #8c8277;
+  --surface-subtle: #f2f2f4;
+  --surface-hover: #ebebee;
+  --border: #e6e6ea;
+  --border-strong: #d4d4dc;
 
-  --accent: #e8521a;
-  --accent-hover: #c94312;
-  --accent-soft: #fff1eb;
+  --ink: #18181b;
+  --ink-muted: #52525b;
+  --ink-subtle: #71717a;
 
-  --veg: #1b7a43;
-  --veg-soft: #eaf7ef;
-  --amber: #b86e00;
-  --amber-soft: #fff6e5;
-  --danger: #c4281c;
-  --danger-soft: #fdecec;
+  /* Single brand accent (burnt terracotta-orange, Swiggy heritage, >=4.5:1 with white text) */
+  --accent: #d9460e;
+  --accent-hover: #be3b0a;
+  --accent-soft: #fff2ec;
+
+  /* Quiet semantic colors (FSSAI veg/egg/non-veg & state) */
+  --veg: #15803d;
+  --veg-soft: #effaf3;
+  --amber: #a16207;
+  --amber-soft: #fef9ec;
+  --danger: #b91c1c;
+  --danger-soft: #fef2f2;
 }
 
 @layer base {
@@ -27,16 +32,15 @@
   body {
     background-color: var(--canvas);
     color: var(--ink);
-    font-family: 'Plus Jakarta Sans', -apple-system, BlinkMacSystemFont, sans-serif;
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
     -webkit-font-smoothing: antialiased;
     margin: 0;
   }
 
   h1,
   h2,
-  .font-display {
-    font-family: 'Fraunces', Georgia, serif;
-    letter-spacing: -0.02em;
+  h3 {
+    letter-spacing: -0.015em;
   }
 
   code,
@@ -47,7 +51,7 @@
   }
 
   :where(a:any-link, button, input, select, textarea):focus-visible {
-    outline: 2.5px solid var(--accent);
+    outline: 2px solid var(--accent);
     outline-offset: 2px;
   }
 
@@ -57,28 +61,27 @@
 
   button:disabled {
     cursor: not-allowed;
-    opacity: 0.55;
+    opacity: 0.5;
   }
 }
 
-/* Native <dialog> modal scroll containment & backdrop (modern-web-guidance) */
+/* Native <dialog> modal scroll containment & backdrop */
 dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
   border: 1px solid var(--border);
-  border-radius: 20px;
+  border-radius: 16px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 24px 64px rgba(28, 25, 23, 0.16);
+  box-shadow: 0 20px 56px rgba(24, 24, 27, 0.14);
   padding: 0;
-  max-width: min(560px, calc(100vw - 24px));
+  max-width: min(520px, calc(100vw - 24px));
   width: 100%;
   max-height: calc(100dvh - 32px);
 }
 
 dialog::backdrop {
-  background: rgba(28, 25, 23, 0.42);
-  backdrop-filter: blur(3px);
+  background: rgba(24, 24, 27, 0.36);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -99,6 +102,7 @@ dialog::backdrop {
   white-space: nowrap !important;
 }
 
+/* Authentic Indian FSSAI dietary indicator squares */
 .veg-dot {
   display: inline-flex;
   align-items: center;
@@ -132,12 +136,12 @@ dialog::backdrop {
 
 .veg-dot.nonveg::after {
   border-radius: 1px;
-  width: 6px;
+  width: 7px;
   height: 6px;
   clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
 }
 
-/* Custom subtle scrollbars */
+/* Clean scrollbars */
 .soft-scroll::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -148,25 +152,25 @@ dialog::backdrop {
 }
 
 .soft-scroll::-webkit-scrollbar-thumb {
-  background: var(--border-strong);
+  background: #d4d4dc;
   border-radius: 9999px;
 }
 
 .soft-scroll::-webkit-scrollbar-thumb:hover {
-  background: var(--ink-subtle);
+  background: #a1a1aa;
 }
 
-@keyframes pulse-dot {
-  0%, 100% { opacity: 0.45; transform: scale(0.95); }
-  50% { opacity: 1; transform: scale(1.1); }
+@keyframes status-dot {
+  0%, 100% { opacity: 0.45; }
+  50% { opacity: 1; }
 }
 
-.live-pulse {
-  animation: pulse-dot 2s ease-in-out infinite;
+.live-dot {
+  animation: status-dot 1.8s ease-in-out infinite;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .live-pulse {
+  .live-dot {
     animation: none;
   }
 }

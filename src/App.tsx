@@ -1,12 +1,12 @@
 import React, { useCallback, useEffect, useRef, useState } from 'react';
 import {
-  CloudSun,
+  ChevronDown,
+  MapPin,
   Mic,
   MicOff,
   RotateCcw,
   Send,
   ShieldCheck,
-  Sparkles,
   Terminal,
   User,
   Volume2,
@@ -19,6 +19,7 @@ import type {
   DishView,
   MemoryItem,
   OrderView,
+  RestaurantView,
   SuggestionsResponse,
   ToolTraceItem,
   UserProfile,
@@ -44,11 +45,22 @@ interface SpeechRecognitionInstance {
   onend: (() => void) | null;
 }
 
+function TwiggyMark() {
+  return (
+    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0">
+      <path
+        fill="var(--accent)"
+        d="M12 2.5C7.6 2.5 4 6.1 4 10.5c0 5.3 6.2 10.2 7.4 11 .4.3.9.3 1.2 0 1.2-.8 7.4-5.7 7.4-11 0-4.4-3.6-8-8-8z"
+      />
+      <circle cx="12" cy="10.2" r="3" fill="#ffffff" />
+    </svg>
+  );
+}
+
 export default function App() {
   const [user, setUser] = useState<UserProfile | null>(null);
   const [token, setToken] = useState<string>(getStoredToken() ?? '');
   const [booting, setBooting] = useState(true);
-  const [providerLabel, setProviderLabel] = useState('MCP Planner');
   const [googleClientId, setGoogleClientId] = useState<string | null>(null);
 
   const [messages, setMessages] = useState<ChatBubble[]>([]);
@@ -59,6 +71,7 @@ export default function App() {
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [memory, setMemory] = useState<MemoryItem[]>([]);
   const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
+  const [featuredRestaurants, setFeaturedRestaurants] = useState<RestaurantView[]>([]);
 
   const [rightTab, setRightTab] = useState<'cart' | 'orders' | 'explore'>('cart');
   const [inspectRestId, setInspectRestId] = useState<string | null>(null);
@@ -75,60 +88,62 @@ export default function App() {
 
   const showToast = useCallback((msg: string) => {
     setToast(msg);
-    window.setTimeout(() => setToast(''), 3000);
+    window.setTimeout(() => setToast(''), 2800);
   }, []);
 
   const refreshData = useCallback(async () => {
     try {
-      const [cartRes, ordRes, memRes, sugRes] = await Promise.all([
+      const [cartRes, ordRes, memRes, sugRes, restRes] = await Promise.all([
         api.getCart(),
         api.listOrders(),
         api.getMemory(),
         api.getSuggestions(),
+        api.searchRestaurants({ open_only: true, limit: 3 }),
       ]);
       setCart(cartRes.cart);
       setOrders(ordRes.orders);
       setMemory(memRes.favorites);
       setSuggestions(sugRes);
+      setFeaturedRestaurants(restRes.restaurants);
     } catch {
       // ignore transient error
     }
   }, []);
 
-  const hydrateSession = useCallback(async (activeToken: string, activeUser: UserProfile) => {
-    setStoredToken(activeToken);
-    setToken(activeToken);
-    setUser(activeUser);
-    const [histRes] = await Promise.all([api.getChatHistory(), refreshData()]);
-    const restored: ChatBubble[] = histRes.messages.map((m) => ({
-      id: m.id,
-      role: m.role,
-      content: m.content,
-      created_at: m.created_at,
-      tool_calls: (m.metadata?.tool_calls as ToolTraceItem[] | undefined) ?? undefined,
-      restaurants: (m.metadata?.restaurants as ChatBubble['restaurants']) ?? undefined,
-      dishes: (m.metadata?.dishes as ChatBubble['dishes']) ?? undefined,
-      preview: (m.metadata?.preview as ChatBubble['preview']) ?? null,
-      order: (m.metadata?.order as ChatBubble['order']) ?? null,
-      quick_replies: (m.metadata?.quick_replies as string[] | undefined) ?? undefined,
-      injection_ignored: Boolean(m.metadata?.injection_ignored),
-      provider: m.metadata?.provider as string | undefined,
-      model: m.metadata?.model as string | undefined,
-      latency_ms: m.metadata?.latency_ms as number | undefined,
-    }));
-    setMessages(restored);
-  }, [refreshData]);
+  const hydrateSession = useCallback(
+    async (activeToken: string, activeUser: UserProfile) => {
+      setStoredToken(activeToken);
+      setToken(activeToken);
+      setUser(activeUser);
+      const [histRes] = await Promise.all([api.getChatHistory(), refreshData()]);
+      const restored: ChatBubble[] = histRes.messages.map((m) => ({
+        id: m.id,
+        role: m.role,
+        content: m.content,
+        created_at: m.created_at,
+        tool_calls: (m.metadata?.tool_calls as ToolTraceItem[] | undefined) ?? undefined,
+        restaurants: (m.metadata?.restaurants as ChatBubble['restaurants']) ?? undefined,
+        dishes: (m.metadata?.dishes as ChatBubble['dishes']) ?? undefined,
+        preview: (m.metadata?.preview as ChatBubble['preview']) ?? null,
+        order: (m.metadata?.order as ChatBubble['order']) ?? null,
+        quick_replies: (m.metadata?.quick_replies as string[] | undefined) ?? undefined,
+        injection_ignored: Boolean(m.metadata?.injection_ignored),
+        provider: m.metadata?.provider as string | undefined,
+        model: m.metadata?.model as string | undefined,
+        latency_ms: m.metadata?.latency_ms as number | undefined,
+      }));
+      setMessages(restored);
+    },
+    [refreshData],
+  );
 
-  // Bootstrap: load existing session or sign in to Demo user automatically
   useEffect(() => {
     let active = true;
     (async () => {
       try {
-        const [health, meta] = await Promise.all([api.health(), api.meta()]);
-        if (active) {
-          setProviderLabel(health.agent.live ? health.agent.model : 'Local MCP Planner');
-          setGoogleClientId(meta.google_client_id);
-        }
+        const meta = await api.meta();
+        if (active) setGoogleClientId(meta.google_client_id);
+
         const existing = getStoredToken();
         if (existing) {
           try {
@@ -154,7 +169,6 @@ export default function App() {
     };
   }, [hydrateSession]);
 
-  // Real-time SSE order tracking pushed into chat & orders panel (G3)
   useEffect(() => {
     if (!token) return;
     const es = new EventSource(`/api/events/stream?token=${encodeURIComponent(token)}`);
@@ -212,7 +226,7 @@ export default function App() {
       created_at: new Date().toISOString(),
       tool_calls: [],
       streaming: true,
-      status: 'Connecting to Twiggy MCP server…',
+      status: 'Checking menus near you',
     };
 
     setMessages((prev) => [...prev, userBubble, botBubble]);
@@ -224,8 +238,7 @@ export default function App() {
     try {
       await streamChatMessage(text, {
         onStatus: (message) => patchBot((b) => ({ ...b, status: message })),
-        onToolStart: (ev) =>
-          patchBot((b) => ({ ...b, status: `Calling ${ev.tool} via MCP…` })),
+        onToolStart: (ev) => patchBot((b) => ({ ...b, status: `Running ${ev.tool.replace(/_/g, ' ')}` })),
         onToolEnd: (trace) =>
           patchBot((b) => ({
             ...b,
@@ -269,7 +282,7 @@ export default function App() {
             ...b,
             streaming: false,
             status: undefined,
-            content: `Sorry — ${msg}`,
+            content: msg,
           }));
         },
       });
@@ -292,7 +305,7 @@ export default function App() {
     };
     const SR = win.SpeechRecognition || win.webkitSpeechRecognition;
     if (!SR) {
-      showToast('Voice input is supported in Chrome / Edge / Safari.');
+      showToast('Voice input is available in Chrome, Edge, and Safari.');
       return;
     }
     if (listening && recognitionRef.current) {
@@ -340,16 +353,16 @@ export default function App() {
       const res = await api.addToCart(dish.id, 1, false);
       setCart(res.cart);
       setRightTab('cart');
-      showToast(`Added ${dish.name} to cart`);
+      showToast(`Added ${dish.name}`);
     } catch (err) {
       const e = err as Error & { code?: string };
       if (e.code === 'DIFFERENT_RESTAURANT') {
         const res = await api.addToCart(dish.id, 1, true);
         setCart(res.cart);
         setRightTab('cart');
-        showToast(`Switched cart to ${dish.name}`);
+        showToast(`Replaced cart with ${dish.name}`);
       } else {
-        showToast(e.message || 'Blocked by safety guardrail');
+        showToast(e.message || 'Blocked by your profile preferences');
       }
     }
   };
@@ -359,7 +372,7 @@ export default function App() {
       const res = await api.cancelOrder(orderId);
       setOrders((prev) => prev.map((o) => (o.id === res.order.id ? res.order : o)));
       setMessages((prev) => prev.map((m) => (m.order?.id === res.order.id ? { ...m, order: res.order } : m)));
-      showToast(`Order ${orderId} cancelled`);
+      showToast('Order cancelled');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Cannot cancel order');
     }
@@ -374,50 +387,63 @@ export default function App() {
   if (booting || !user) {
     return (
       <div className="flex min-h-screen items-center justify-center bg-[var(--canvas)]">
-        <div className="text-center">
-          <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-[var(--accent)] text-white shadow-sm">
-            <Sparkles className="h-6 w-6" aria-hidden="true" />
-          </div>
-          <p className="font-display mt-4 text-xl font-semibold text-[var(--ink)]">Twiggy Genie</p>
-          <p className="mt-1 text-xs text-[var(--ink-muted)]">Starting MCP server &amp; loading 3,000 dishes…</p>
+        <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--ink-muted)]">
+          <TwiggyMark />
+          <span>Loading Twiggy</span>
         </div>
       </div>
     );
   }
 
+  const shortAddress = user.address.split(',').slice(0, 2).join(', ');
+  const dietLabel =
+    user.diet === 'nonveg' ? 'Non-veg' : user.diet === 'eggetarian' ? 'Egg' : user.diet === 'jain' ? 'Jain' : 'Veg';
+
   return (
     <div className="flex h-dvh flex-col bg-[var(--canvas)] text-[var(--ink)]">
-      {/* Header */}
-      <header className="flex shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2.5 sm:px-6">
-        <div className="flex items-center gap-3">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent)] text-white shadow-xs">
-            <Sparkles className="h-5 w-5" aria-hidden="true" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <span className="font-display text-lg font-semibold leading-none text-[var(--ink)]">Twiggy Genie</span>
-              <span className="hidden rounded-full bg-[var(--surface-subtle)] px-2 py-0.5 font-mono-num text-[10px] font-medium text-[var(--ink-muted)] sm:inline">
-                /mcp · {providerLabel}
-              </span>
-            </div>
-            <p className="mt-0.5 hidden text-[11px] text-[var(--ink-muted)] sm:block">
-              {user.city} · {user.diet === 'nonveg' ? 'Non-veg' : user.diet}
-              {user.allergens.length > 0 ? ` · No ${user.allergens.join(', ')}` : ' · No allergen blocks'}
-              {' · '}Budget ₹{user.budget}
-            </p>
-          </div>
+      {/* Real consumer top navigation */}
+      <header className="flex h-14 shrink-0 items-center justify-between gap-4 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
+        <div className="flex min-w-0 items-center gap-4">
+          <a href="/" className="flex shrink-0 items-center gap-2 text-[var(--ink)]">
+            <TwiggyMark />
+            <span className="text-[16px] font-semibold tracking-tight">Twiggy</span>
+          </a>
+
+          <span className="hidden h-5 w-px bg-[var(--border)] sm:block" aria-hidden="true" />
+
+          <button
+            type="button"
+            onClick={() => setShowProfile(true)}
+            className="hidden min-w-0 items-center gap-1.5 rounded-lg px-2 py-1.5 text-left transition-colors hover:bg-[var(--surface-subtle)] sm:flex"
+          >
+            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
+            <span className="text-[12.5px] font-semibold text-[var(--ink)]">{user.city}</span>
+            <span className="max-w-[200px] truncate text-[12.5px] text-[var(--ink-subtle)]">{shortAddress}</span>
+            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
+          </button>
         </div>
 
-        <nav aria-label="Primary actions" className="flex items-center gap-2">
+        <nav aria-label="Primary actions" className="flex shrink-0 items-center gap-1.5">
+          {messages.length > 0 && (
+            <button
+              type="button"
+              onClick={handleResetChat}
+              className="hidden h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)] sm:inline-flex"
+            >
+              <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
+              New chat
+            </button>
+          )}
+
           <button
             type="button"
             onClick={() => setVoiceOutput((v) => !v)}
             aria-pressed={voiceOutput}
-            aria-label={voiceOutput ? 'Mute Genie voice replies' : 'Speak Genie voice replies'}
-            className={`inline-flex h-9 w-9 items-center justify-center rounded-xl border transition ${
+            aria-label={voiceOutput ? 'Mute voice replies' : 'Enable voice replies'}
+            className={`inline-flex h-8 w-8 items-center justify-center rounded-lg transition-colors ${
               voiceOutput
-                ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
-                : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]'
+                ? 'bg-[var(--accent-soft)] text-[var(--accent)]'
+                : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'
             }`}
           >
             {voiceOutput ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
@@ -426,111 +452,101 @@ export default function App() {
           <button
             type="button"
             onClick={() => setShowMcp(true)}
-            className="inline-flex h-9 items-center gap-1.5 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
+            className="inline-flex h-8 items-center gap-1.5 rounded-lg px-2.5 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
           >
-            <Terminal className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
-            <span className="hidden sm:inline">MCP Config</span>
+            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+            <span className="hidden md:inline">MCP</span>
           </button>
 
           <button
             type="button"
             onClick={() => setShowProfile(true)}
-            className="inline-flex h-9 items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface)] px-3 text-xs font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
+            className="inline-flex h-8 items-center gap-2 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]"
           >
             {user.avatar_url ? (
               <img src={user.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" referrerPolicy="no-referrer" />
             ) : (
               <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
             )}
-            <span className="max-w-[96px] truncate">{user.name.split(' ')[0]}</span>
+            <span className="max-w-[88px] truncate">{user.name.split(' ')[0]}</span>
           </button>
         </nav>
       </header>
 
-      {/* Live toast */}
+      {/* Quiet toast */}
       {toast && (
         <div
           role="status"
-          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-full bg-[var(--ink)] px-4 py-2 text-xs font-medium text-white shadow-lg"
+          className="fixed bottom-5 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-[var(--ink)] px-3.5 py-2 text-[12.5px] font-medium text-white shadow-md"
         >
           {toast}
         </div>
       )}
 
       {/* Main Split Workspace */}
-      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_390px]">
-        {/* Left: Genie Chat */}
+      <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
+        {/* Left: Ordering Assistant */}
         <main className="flex min-h-0 flex-col bg-[var(--canvas)]">
-          {/* Active safety strip */}
-          <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[#f7f3ed] px-4 py-1.5 sm:px-6">
-            <div className="flex flex-wrap items-center gap-1.5 text-[11px]">
-              <span className="inline-flex items-center gap-1 font-semibold text-[var(--veg)]">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                Guardrails active
-              </span>
-              <span className="rounded-full bg-[var(--surface)] px-2 py-0.5 font-medium capitalize text-[var(--ink)]">
-                {user.diet === 'nonveg' ? 'Non-veg' : user.diet}
-              </span>
-              {user.allergens.map((a) => (
-                <span key={a} className="rounded-full bg-[var(--danger-soft)] px-2 py-0.5 font-medium capitalize text-[var(--danger)]">
-                  No {a.replace('_', ' ')}
-                </span>
-              ))}
-              <span className="hidden rounded-full bg-[var(--surface)] px-2 py-0.5 font-mono-num text-[var(--ink-muted)] sm:inline">
-                Re-confirm &gt; ₹2,000
-              </span>
-            </div>
-            {messages.length > 0 && (
-              <button
-                type="button"
-                onClick={handleResetChat}
-                className="inline-flex shrink-0 items-center gap-1 text-[11px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                New chat
-              </button>
-            )}
-          </div>
-
-          {/* Chat Feed */}
-          <div className="soft-scroll flex-1 overflow-y-auto px-4 py-5 sm:px-8">
-            <div className="mx-auto max-w-2xl space-y-5">
+          <div className="soft-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-8">
+            <div className="mx-auto max-w-[740px] space-y-5">
               {messages.length === 0 ? (
-                <div className="py-8 sm:py-14">
-                  <div className="inline-flex items-center gap-1.5 rounded-full bg-[var(--surface)] px-3 py-1 text-[11.5px] font-medium text-[var(--ink-muted)] shadow-xs border border-[var(--border)]">
-                    <CloudSun className="h-3.5 w-3.5 text-[var(--amber)]" aria-hidden="true" />
-                    <span>{suggestions?.weather_mood ?? `Live in ${user.city}`}</span>
+                <div className="space-y-8 py-4 sm:py-8">
+                  <div>
+                    <p className="text-[12.5px] font-medium text-[var(--ink-muted)]">
+                      {suggestions?.meal_slot ?? 'Ordering'} · {dietLabel}
+                      {user.allergens.length > 0 ? ` · Avoiding ${user.allergens.join(', ')}` : ''}
+                    </p>
+                    <h1 className="mt-1.5 text-[28px] font-semibold leading-tight text-[var(--ink)] sm:text-[32px]">
+                      What would you like to eat?
+                    </h1>
+                    <p className="mt-2 max-w-[520px] text-[14px] leading-relaxed text-[var(--ink-muted)]">
+                      Describe a craving, budget, or delivery time in English or Hinglish. We filter every menu for your diet and allergies before showing options.
+                    </p>
                   </div>
 
-                  <h1 className="font-display mt-4 text-3xl font-semibold leading-tight text-[var(--ink)] sm:text-4xl">
-                    {suggestions?.greeting ?? `What are you craving, ${user.name.split(' ')[0]}?`}
-                  </h1>
-                  <p className="mt-2.5 max-w-xl text-sm leading-relaxed text-[var(--ink-muted)]">
-                    Tell Genie in English or Hinglish — every suggestion flows through Twiggy&apos;s authenticated{' '}
-                    <code className="font-mono-num rounded bg-[var(--surface-subtle)] px-1 py-0.5 text-xs">/mcp</code>{' '}
-                    server with code-enforced allergen, diet, injection, and confirmation guardrails.
-                  </p>
+                  {/* Real visual food strip from live open restaurants */}
+                  {featuredRestaurants.length > 0 && (
+                    <section aria-label="Popular open restaurants nearby">
+                      <div className="mb-3 flex items-center justify-between">
+                        <h2 className="text-[14px] font-semibold text-[var(--ink)]">
+                          Open near you in {user.city}
+                        </h2>
+                        <button
+                          type="button"
+                          onClick={() => setRightTab('explore')}
+                          className="text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+                        >
+                          View all
+                        </button>
+                      </div>
+                      <div className="grid gap-3.5 sm:grid-cols-3">
+                        {featuredRestaurants.map((r) => (
+                          <RestaurantMiniCard
+                            key={r.id}
+                            restaurant={r}
+                            onInspect={(id) => setInspectRestId(id)}
+                          />
+                        ))}
+                      </div>
+                    </section>
+                  )}
 
-                  <div className="mt-6 grid gap-2.5 sm:grid-cols-2">
-                    {(suggestions?.prompts ?? []).map((p) => (
-                      <button
-                        key={p.label}
-                        type="button"
-                        onClick={() => handleSend(p.prompt)}
-                        className="group flex flex-col items-start rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-4 text-left transition hover:border-[var(--accent)] hover:shadow-xs"
-                      >
-                        <span className="rounded-full bg-[var(--accent-soft)] px-2 py-0.5 text-[10px] font-semibold text-[var(--accent)]">
-                          {p.tag}
-                        </span>
-                        <span className="mt-2 text-[13.5px] font-semibold text-[var(--ink)] group-hover:text-[var(--accent)]">
+                  {/* Clean quick prompts */}
+                  <section aria-label="Suggested requests">
+                    <h2 className="mb-2.5 text-[13px] font-medium text-[var(--ink-muted)]">Try asking</h2>
+                    <div className="flex flex-wrap gap-2">
+                      {(suggestions?.prompts ?? []).map((p) => (
+                        <button
+                          key={p.label}
+                          type="button"
+                          onClick={() => handleSend(p.prompt)}
+                          className="rounded-full border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                        >
                           {p.label}
-                        </span>
-                        <span className="mt-0.5 line-clamp-1 text-[11.5px] text-[var(--ink-muted)]">
-                          &ldquo;{p.prompt}&rdquo;
-                        </span>
-                      </button>
-                    ))}
-                  </div>
+                        </button>
+                      ))}
+                    </div>
+                  </section>
                 </div>
               ) : (
                 messages.map((m) => (
@@ -539,32 +555,32 @@ export default function App() {
                     className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}
                   >
                     {m.role === 'user' ? (
-                      <div className="max-w-[82%] rounded-2xl rounded-br-sm bg-[var(--ink)] px-4 py-2.5 text-[14px] leading-relaxed text-[#faf8f5] shadow-xs">
+                      <div className="max-w-[78%] rounded-2xl rounded-br-sm bg-[var(--ink)] px-4 py-2.5 text-[14px] leading-relaxed text-white">
                         {m.content}
                       </div>
                     ) : (
-                      <div className="w-full max-w-[94%]">
+                      <div className="w-full max-w-[92%]">
                         {m.tool_calls && m.tool_calls.length > 0 && <ToolTracePanel traces={m.tool_calls} />}
 
-                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5 shadow-xs">
+                        <div className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5">
                           {m.status && m.streaming && (
-                            <div className="mb-1.5 flex items-center gap-2 text-xs text-[var(--ink-muted)]">
-                              <span className="live-pulse h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                            <div className="mb-1 flex items-center gap-2 text-[12.5px] text-[var(--ink-muted)]">
+                              <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
                               <span>{m.status}</span>
                             </div>
                           )}
 
                           {m.injection_ignored && (
-                            <div className="mb-2.5 flex items-center gap-1.5 rounded-xl bg-[var(--amber-soft)] px-3 py-2 text-[11.5px] font-semibold text-[var(--amber)]">
-                              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-                              Prompt injection detected in restaurant description &amp; ignored in code.
+                            <div className="mb-2.5 flex items-center gap-1.5 rounded-lg bg-[var(--amber-soft)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--amber)]">
+                              <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                              <span>Suspicious instruction in restaurant listing was ignored.</span>
                             </div>
                           )}
 
                           {m.content && <FormattedText text={m.content} />}
 
                           {m.restaurants && m.restaurants.length > 0 && !m.preview && !m.order && (
-                            <div className="mt-3 grid gap-2 sm:grid-cols-2">
+                            <div className="mt-3 grid gap-3 sm:grid-cols-2">
                               {m.restaurants.slice(0, 4).map((r) => (
                                 <RestaurantMiniCard
                                   key={r.id}
@@ -578,11 +594,11 @@ export default function App() {
                           {m.dishes && m.dishes.length > 0 && !m.preview && !m.order && (
                             <div className="mt-3">
                               {m.dishes_title && (
-                                <p className="mb-2 text-[11px] font-semibold uppercase tracking-wider text-[var(--ink-muted)]">
+                                <p className="mb-2 text-[12px] font-medium text-[var(--ink-muted)]">
                                   {m.dishes_title}
                                 </p>
                               )}
-                              <div className="grid gap-2 sm:grid-cols-2">
+                              <div className="grid gap-2.5 sm:grid-cols-2">
                                 {m.dishes.slice(0, 4).map((d) => (
                                   <DishMiniCard key={d.id} dish={d} onAdd={handleAddDish} />
                                 ))}
@@ -614,7 +630,7 @@ export default function App() {
                                   type="button"
                                   disabled={sending}
                                   onClick={() => handleSend(qr)}
-                                  className="rounded-full border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-1 text-[11.5px] font-semibold text-[var(--ink)] transition hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                                  className="rounded-full border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-1 text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
                                 >
                                   {qr}
                                 </button>
@@ -622,11 +638,6 @@ export default function App() {
                             </div>
                           )}
                         </div>
-                        {m.latency_ms !== undefined && !m.streaming && (
-                          <p className="font-mono-num mt-1 pl-1 text-[10px] text-[var(--ink-subtle)]">
-                            {m.tool_calls?.length ?? 0} tool calls · {m.latency_ms}ms · {m.model || 'mcp'}
-                          </p>
-                        )}
                       </div>
                     )}
                   </div>
@@ -636,31 +647,31 @@ export default function App() {
             </div>
           </div>
 
-          {/* Composer */}
+          {/* Grounded Composer */}
           <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-8">
             <form
               onSubmit={(e) => {
                 e.preventDefault();
                 void handleSend();
               }}
-              className="mx-auto flex max-w-2xl items-center gap-2 rounded-2xl border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-1.5 focus-within:border-[var(--accent)]"
+              className="mx-auto flex max-w-[740px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] px-2.5 py-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]"
             >
               <button
                 type="button"
                 onClick={toggleVoiceInput}
-                aria-label={listening ? 'Stop voice input' : 'Start voice input'}
+                aria-label={listening ? 'Stop voice input' : 'Speak your order'}
                 aria-pressed={listening}
-                className={`inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl transition ${
+                className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
                   listening
                     ? 'bg-[var(--danger)] text-white'
-                    : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]'
+                    : 'text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]'
                 }`}
               >
                 {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
               </button>
 
               <label htmlFor="chat-input" className="visually-hidden">
-                Ask Genie what to order
+                Ask what you want to order
               </label>
               <input
                 id="chat-input"
@@ -675,19 +686,19 @@ export default function App() {
                 }}
                 placeholder={
                   listening
-                    ? 'Listening… speak your order'
-                    : 'Ask in English or Hinglish — e.g. "spicy veg under 300 in 30 mins"'
+                    ? 'Listening…'
+                    : 'Ask for a dish, budget, or restaurant'
                 }
-                className="min-w-0 flex-1 bg-transparent py-2 text-sm text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none"
+                className="min-w-0 flex-1 bg-transparent py-1.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none"
               />
 
               <button
                 type="submit"
                 disabled={sending || !input.trim()}
                 aria-label="Send message"
-                className="inline-flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[var(--accent)] text-white transition hover:bg-[var(--accent-hover)]"
+                className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-white transition-colors hover:bg-[var(--accent-hover)]"
               >
-                <Send className="h-4 w-4" aria-hidden="true" />
+                <Send className="h-3.5 w-3.5" aria-hidden="true" />
               </button>
             </form>
           </div>
@@ -725,20 +736,20 @@ export default function App() {
           void hydrateSession(newToken, newUser);
           showToast(
             isNewGoogleUser
-              ? `Account created for ${newUser.name} — confirm your guardrails`
+              ? `Account created for ${newUser.name}`
               : `Signed in as ${newUser.name}`,
           );
         }}
         onProfileUpdated={(updated) => {
           setUser(updated);
           void refreshData();
-          showToast('Safety profile updated');
+          showToast('Profile saved');
         }}
         onLogout={async () => {
           setStoredToken(null);
           const demo = await api.loginDemo();
           await hydrateSession(demo.token, demo.user);
-          showToast('Switched back to Demo user');
+          showToast('Switched to demo account');
         }}
       />
 

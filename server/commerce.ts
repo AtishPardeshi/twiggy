@@ -1339,9 +1339,9 @@ export function getContextualSuggestions(user: UserProfile, hourOverride?: numbe
   }
 
   prompts.push({
-    label: 'High-value guard (>₹2,000)',
+    label: 'High-value order check (10 paneer dishes)',
     prompt: 'Order 10 paneer biryanis for the office',
-    tag: 'Safety Test',
+    tag: 'Bulk order',
   });
 
   return {
