@@ -23,13 +23,6 @@
   --primary-hover: #be3b0a;
   --primary-soft: #fff2ec;
 
-  /* Legacy aliases kept temporarily until Phase 2–4 migrate existing var(--accent*) usages */
-  --brand: var(--primary);
-  --brand-hover: var(--primary-hover);
-  --brand-soft: var(--primary-soft);
-  --accent-hover: var(--primary-hover);
-  --accent-soft: var(--primary-soft);
-
   /* Quiet semantic colors (FSSAI veg/egg/non-veg & state) */
   --veg: #15803d;
   --veg-soft: #effaf3;

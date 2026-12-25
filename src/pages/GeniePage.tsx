@@ -1,5 +1,10 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Mic, MicOff, RotateCcw, Send, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type {
   CartView,
   ChatBubble,
@@ -133,41 +138,57 @@ export function GeniePage({
       <div className="flex min-h-0 flex-col bg-[var(--canvas)]">
         {/* Sub-bar */}
         <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 sm:px-6">
-          <div className="flex flex-wrap items-center gap-2 text-[12px] text-[var(--ink-muted)]">
-            <span className="font-semibold text-[var(--ink)]">Genie AI</span>
-            <span>·</span>
-            <span>{dietLabel}</span>
+          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
+            <span className="mr-0.5 font-semibold text-[var(--ink)]">Genie AI</span>
+            <Badge variant="secondary" className="h-5 px-2 text-[11px] font-medium">
+              {dietLabel}
+            </Badge>
             {user.allergens.length > 0 && (
-              <>
-                <span>·</span>
-                <span className="text-[var(--danger)]">No {user.allergens.join(', ')}</span>
-              </>
+              <Badge variant="danger" className="h-5 px-2 text-[11px] font-medium">
+                No {user.allergens.join(', ')}
+              </Badge>
             )}
-            <span>·</span>
-            <span className="font-mono-num">Budget ₹{user.budget}</span>
+            <Badge variant="outline" className="font-mono-num h-5 px-2 text-[11px] font-medium text-[var(--ink-muted)]">
+              Budget ₹{user.budget}
+            </Badge>
           </div>
 
           <div className="flex items-center gap-1">
-            <button
-              type="button"
-              onClick={onToggleVoiceOutput}
-              aria-pressed={voiceOutput}
-              aria-label={voiceOutput ? 'Mute voice replies' : 'Speak replies aloud'}
-              className={`inline-flex h-7 w-7 items-center justify-center rounded-lg transition-colors ${
-                voiceOutput ? 'bg-[var(--accent-soft)] text-[var(--accent)]' : 'text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]'
-              }`}
-            >
-              {voiceOutput ? <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> : <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />}
-            </button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={onToggleVoiceOutput}
+                    aria-pressed={voiceOutput}
+                    aria-label={voiceOutput ? 'Mute voice replies' : 'Speak replies aloud'}
+                    className={`h-7 w-7 ${
+                      voiceOutput
+                        ? 'bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary'
+                        : 'text-[var(--ink-muted)]'
+                    }`}
+                  />
+                }
+              >
+                {voiceOutput ? <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> : <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />}
+              </TooltipTrigger>
+              <TooltipContent side="bottom">
+                {voiceOutput ? 'Mute voice replies' : 'Speak replies aloud'}
+              </TooltipContent>
+            </Tooltip>
             {messages.length > 0 && (
-              <button
+              <Button
                 type="button"
+                variant="ghost"
+                size="xs"
                 onClick={onResetChat}
-                className="inline-flex h-7 items-center gap-1 rounded-lg px-2 text-[11.5px] font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+                className="h-7 gap-1 px-2 text-[11.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
               >
                 <RotateCcw className="h-3 w-3" aria-hidden="true" />
                 Clear
-              </button>
+              </Button>
             )}
           </div>
         </div>
@@ -192,7 +213,7 @@ export function GeniePage({
                       key={p.label}
                       type="button"
                       onClick={() => submit(p.prompt)}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition-colors hover:border-[var(--accent)]"
+                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition-colors hover:border-primary"
                     >
                       <p className="text-[13.5px] font-semibold text-[var(--ink)]">{p.label}</p>
                       <p className="mt-0.5 truncate text-[12px] text-[var(--ink-subtle)]">&ldquo;{p.prompt}&rdquo;</p>
@@ -217,16 +238,19 @@ export function GeniePage({
                       >
                         {m.status && m.streaming && (
                           <div className="mb-1 flex items-center gap-2 text-[12.5px] text-[var(--ink-muted)]">
-                            <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+                            <span className="live-dot h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
                             <span>{m.status}</span>
                           </div>
                         )}
 
                         {m.injection_ignored && (
-                          <div className="mb-2.5 flex items-center gap-1.5 rounded-lg bg-[var(--amber-soft)] px-3 py-1.5 text-[11.5px] font-medium text-[var(--amber)]">
+                          <Badge
+                            variant="amber"
+                            className="mb-2.5 h-auto justify-start gap-1.5 whitespace-normal rounded-lg px-3 py-1.5 text-[11.5px] font-medium"
+                          >
                             <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                             <span>Suspicious instruction in restaurant listing was ignored.</span>
-                          </div>
+                          </Badge>
                         )}
 
                         {m.content && <FormattedText text={m.content} />}
@@ -264,19 +288,24 @@ export function GeniePage({
                         {m.order && <OrderLiveCard order={m.order} onCancel={onCancelOrder} />}
 
                         {!m.streaming && m.quick_replies && m.quick_replies.length > 0 && (
-                          <div className="mt-3 flex flex-wrap gap-1.5 border-t border-[var(--border)] pt-2.5">
-                            {m.quick_replies.map((qr) => (
-                              <button
-                                key={qr}
-                                type="button"
-                                disabled={sending}
-                                onClick={() => submit(qr)}
-                                className="rounded-full border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-1 text-[12px] font-medium text-[var(--ink)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
-                              >
-                                {qr}
-                              </button>
-                            ))}
-                          </div>
+                          <>
+                            <Separator className="mt-3 mb-2.5" />
+                            <div className="flex flex-wrap gap-1.5">
+                              {m.quick_replies.map((qr) => (
+                                <Button
+                                  key={qr}
+                                  type="button"
+                                  variant="outline"
+                                  size="xs"
+                                  disabled={sending}
+                                  onClick={() => submit(qr)}
+                                  className="h-7 rounded-full border-[var(--border-strong)] bg-[var(--canvas)] px-3 text-[12px] font-medium text-[var(--ink)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
+                                >
+                                  {qr}
+                                </Button>
+                              ))}
+                            </div>
+                          </>
                         )}
                       </div>
                     </div>
@@ -297,22 +326,35 @@ export function GeniePage({
             }}
             className="mx-auto flex max-w-[740px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] px-2.5 py-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]"
           >
-            <button
-              type="button"
-              onClick={toggleVoiceInput}
-              aria-label={listening ? 'Stop voice input' : 'Speak your order'}
-              aria-pressed={listening}
-              className={`inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg transition-colors ${
-                listening ? 'bg-[var(--danger)] text-white' : 'text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]'
-              }`}
-            >
-              {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-            </button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="icon-sm"
+                    onClick={toggleVoiceInput}
+                    aria-label={listening ? 'Stop voice input' : 'Speak your order'}
+                    aria-pressed={listening}
+                    className={`h-8 w-8 shrink-0 ${
+                      listening
+                        ? 'bg-danger text-white hover:bg-danger/90 hover:text-white'
+                        : 'text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]'
+                    }`}
+                  />
+                }
+              >
+                {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
+              </TooltipTrigger>
+              <TooltipContent side="top">
+                {listening ? 'Stop listening' : 'Speak your order'}
+              </TooltipContent>
+            </Tooltip>
 
             <label htmlFor="genie-chat-input" className="visually-hidden">
               Message Genie
             </label>
-            <input
+            <Input
               id="genie-chat-input"
               type="text"
               value={input}
@@ -324,17 +366,18 @@ export function GeniePage({
                 }
               }}
               placeholder={listening ? 'Listening…' : 'Ask for food, swaps, budget, or tracking…'}
-              className="min-w-0 flex-1 bg-transparent py-1.5 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none"
+              className="h-8 min-w-0 flex-1 border-0 bg-transparent px-1 py-1.5 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
             />
 
-            <button
+            <Button
               type="submit"
+              size="icon-sm"
               disabled={sending || !input.trim()}
               aria-label="Send message"
-              className="inline-flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--accent)] text-white transition-colors hover:bg-[var(--accent-hover)]"
+              className="h-8 w-8 shrink-0"
             >
               <Send className="h-3.5 w-3.5" aria-hidden="true" />
-            </button>
+            </Button>
           </form>
         </div>
       </div>
