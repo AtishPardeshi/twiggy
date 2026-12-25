@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
 import { Search, SlidersHorizontal } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
 import type { RestaurantView, UserProfile } from '../types';
 import { RestaurantMiniCard } from '../components/Cards';
@@ -103,34 +107,36 @@ export function ExplorePage({
       </div>
 
       {/* Search + filter chips */}
-      <div className="space-y-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+      <Card className="space-y-3 gap-0 border border-[var(--border)] bg-[var(--surface)] p-4 ring-0">
         <search>
           <div className="relative">
-            <Search className="pointer-events-none absolute top-2.5 left-3.5 h-4 w-4 text-[var(--ink-subtle)]" aria-hidden="true" />
-            <input
+            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" aria-hidden="true" />
+            <Input
               type="search"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
               placeholder="Search by restaurant name, cuisine, or dish..."
-              className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] py-2 pr-3 pl-10 text-[13.5px] text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:border-[var(--ink)] focus:bg-[var(--surface)] focus:outline-none"
+              className="h-10 border-[var(--border-strong)] bg-[var(--canvas)] pr-3 pl-10 text-[13.5px] focus-visible:border-[var(--ink)] focus-visible:bg-[var(--surface)]"
             />
           </div>
         </search>
 
         <div className="soft-scroll flex gap-2 overflow-x-auto pb-1">
           {CUISINES.map((c) => (
-            <button
+            <Button
               key={c}
               type="button"
+              variant={cuisine === c ? 'default' : 'secondary'}
+              size="xs"
               onClick={() => setCuisine(c)}
-              className={`shrink-0 rounded-full px-3.5 py-1.5 text-[12px] font-medium transition-colors ${
+              className={`h-8 shrink-0 rounded-full px-3.5 text-[12px] font-medium ${
                 cuisine === c
-                  ? 'bg-[var(--ink)] text-white'
-                  : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]'
+                  ? 'bg-[var(--ink)] text-white hover:bg-[var(--ink)]/90'
+                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
               }`}
             >
               {c}
-            </button>
+            </Button>
           ))}
         </div>
 
@@ -141,48 +147,48 @@ export function ExplorePage({
           <FilterToggle active={minRating} onClick={() => setMinRating((v) => !v)} label="Rating 4.0+" />
           <FilterToggle active={fastOnly} onClick={() => setFastOnly((v) => !v)} label="Under 30 min" />
           {(query || cuisine !== 'All' || vegOnly || jainOnly || minRating || fastOnly || openOnly) && (
-            <button
+            <Button
               type="button"
+              variant="link"
+              size="xs"
               onClick={clearFilters}
-              className="ml-auto text-[12px] font-medium text-[var(--accent)] hover:underline"
+              className="ml-auto h-auto p-0 text-[12px] font-medium"
             >
               Reset filters
-            </button>
+            </Button>
           )}
         </div>
-      </div>
+      </Card>
 
       {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-[var(--danger-soft)] px-4 py-3 text-[13px] text-[var(--danger)]">
+        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
           <span>{error}</span>
-          <button type="button" onClick={load} className="font-semibold underline">Retry</button>
+          <Button type="button" variant="link" size="xs" onClick={load} className="h-auto p-0 font-semibold text-danger hover:text-danger">
+            Retry
+          </Button>
         </div>
       )}
 
       {loading ? (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {[1, 2, 3, 4, 5, 6].map((i) => (
-            <div key={i} className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-              <div className="aspect-[16/10] animate-pulse bg-[var(--surface-subtle)]" />
+            <Card key={i} className="gap-0 border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
+              <Skeleton className="aspect-[16/10] w-full rounded-none bg-[var(--surface-subtle)]" />
               <div className="space-y-2 p-3">
-                <div className="h-4 w-2/3 animate-pulse rounded bg-[var(--surface-subtle)]" />
-                <div className="h-3 w-1/2 animate-pulse rounded bg-[var(--surface-subtle)]" />
+                <Skeleton className="h-4 w-2/3 bg-[var(--surface-subtle)]" />
+                <Skeleton className="h-3 w-1/2 bg-[var(--surface-subtle)]" />
               </div>
-            </div>
+            </Card>
           ))}
         </div>
       ) : restaurants.length === 0 ? (
-        <div className="rounded-xl border border-[var(--border)] bg-[var(--surface)] py-14 text-center">
+        <Card className="items-center gap-0 border border-[var(--border)] bg-[var(--surface)] py-14 text-center ring-0">
           <p className="text-[15px] font-semibold text-[var(--ink)]">No restaurants match your filters</p>
           <p className="mt-1 text-[13px] text-[var(--ink-muted)]">Try clearing a filter or broadening your search.</p>
-          <button
-            type="button"
-            onClick={clearFilters}
-            className="mt-4 rounded-lg bg-[var(--accent)] px-4 py-2 text-[13px] font-semibold text-white hover:bg-[var(--accent-hover)]"
-          >
+          <Button type="button" size="lg" onClick={clearFilters} className="mt-4 h-9 px-4 text-[13px] font-semibold">
             Clear all filters
-          </button>
-        </div>
+          </Button>
+        </Card>
       ) : (
         <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
           {restaurants.map((r) => (
@@ -196,17 +202,19 @@ export function ExplorePage({
 
 function FilterToggle({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
   return (
-    <button
+    <Button
       type="button"
+      variant="outline"
+      size="sm"
       aria-pressed={active}
       onClick={onClick}
-      className={`rounded-lg border px-3 py-1.5 text-[12px] font-medium transition-colors ${
+      className={`h-8 rounded-lg px-3 text-[12px] font-medium ${
         active
-          ? 'border-[var(--accent)] bg-[var(--accent-soft)] text-[var(--accent)]'
+          ? 'border-primary bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary'
           : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
       }`}
     >
       {label}
-    </button>
+    </Button>
   );
 }

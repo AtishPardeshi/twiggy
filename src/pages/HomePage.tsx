@@ -1,5 +1,10 @@
 import React, { useEffect, useState } from 'react';
 import { ArrowRight, CloudSun, Search, Sparkles } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
 import { CATEGORY_ITEMS } from '../foodImages';
 import type { RestaurantView, SuggestionsResponse, UserProfile } from '../types';
@@ -16,13 +21,13 @@ function SectionSkeleton() {
   return (
     <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {[1, 2, 3].map((i) => (
-        <div key={i} className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
-          <div className="aspect-[16/10] animate-pulse bg-[var(--surface-subtle)]" />
+        <Card key={i} className="gap-0 border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
+          <Skeleton className="aspect-[16/10] w-full rounded-none bg-[var(--surface-subtle)]" />
           <div className="space-y-2 p-3">
-            <div className="h-4 w-2/3 animate-pulse rounded bg-[var(--surface-subtle)]" />
-            <div className="h-3 w-1/2 animate-pulse rounded bg-[var(--surface-subtle)]" />
+            <Skeleton className="h-4 w-2/3 bg-[var(--surface-subtle)]" />
+            <Skeleton className="h-3 w-1/2 bg-[var(--surface-subtle)]" />
           </div>
-        </div>
+        </Card>
       ))}
     </div>
   );
@@ -82,19 +87,22 @@ export function HomePage({
   return (
     <div className="mx-auto max-w-[1280px] space-y-10 px-4 py-6 sm:px-6 lg:py-8">
       {/* Hero */}
-      <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
+      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
         <div className="grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:p-10">
           <div>
             <div className="flex flex-wrap items-center gap-3">
-              <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent)]">
+              <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary">
                 <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
                 <span>Delivering in {user.city}</span>
               </p>
               {suggestions && (
-                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted)]">
-                  <CloudSun className="h-3.5 w-3.5 text-[var(--amber)]" aria-hidden="true" />
+                <Badge
+                  variant="outline"
+                  className="h-6 gap-1.5 border-[var(--border)] bg-[var(--canvas)] px-2.5 text-[11.5px] font-medium text-[var(--ink-muted)]"
+                >
+                  <CloudSun className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
                   <span>{suggestions.meal_slot} · {suggestions.weather_mood}</span>
-                </span>
+                </Badge>
               )}
             </div>
             <h1 className="mt-2 text-[32px] font-semibold leading-[1.12] tracking-tight text-[var(--ink)] sm:text-[42px]">
@@ -114,32 +122,31 @@ export function HomePage({
               <label htmlFor="hero-genie-input" className="visually-hidden">
                 Tell Genie what you want to eat
               </label>
-              <input
+              <Input
                 id="hero-genie-input"
                 type="text"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
                 placeholder="Craving something? Tell Genie what you want..."
-                className="min-w-0 flex-1 bg-transparent py-2 text-[14px] text-[var(--ink)] placeholder:text-[var(--ink-subtle)] focus:outline-none"
+                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
               />
-              <button
-                type="submit"
-                className="shrink-0 rounded-lg bg-[var(--accent)] px-4 py-2 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
-              >
+              <Button type="submit" size="lg" className="h-9 shrink-0 px-4 text-[13px] font-semibold">
                 Ask Genie
-              </button>
+              </Button>
             </form>
 
             <div className="mt-3.5 flex flex-wrap gap-2">
               {HERO_SUGGESTIONS.map((s) => (
-                <button
+                <Button
                   key={s}
                   type="button"
+                  variant="outline"
+                  size="xs"
                   onClick={() => onAskGenie(s)}
-                  className="rounded-full border border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:border-[var(--accent)] hover:text-[var(--accent)]"
+                  className="h-auto rounded-full border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-[12px] font-medium text-[var(--ink-muted)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
                 >
                   {s}
-                </button>
+                </Button>
               ))}
             </div>
           </div>
@@ -164,7 +171,7 @@ export function HomePage({
             </div>
           </div>
         </div>
-      </section>
+      </Card>
 
       {/* Food Categories */}
       <section aria-labelledby="cat-heading">
@@ -172,14 +179,16 @@ export function HomePage({
           <h2 id="cat-heading" className="text-[18px] font-semibold text-[var(--ink)]">
             What&apos;s on your mind?
           </h2>
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="sm"
             onClick={() => onOpenExplore()}
-            className="inline-flex items-center gap-1 text-[13px] font-medium text-[var(--accent)] hover:underline"
+            className="h-auto gap-1 p-0 text-[13px] font-medium"
           >
             All restaurants
             <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </button>
+          </Button>
         </div>
         <div className="soft-scroll flex gap-4 overflow-x-auto pb-2">
           {CATEGORY_ITEMS.map((cat) => (
@@ -192,7 +201,7 @@ export function HomePage({
               <div className="h-20 w-20 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] transition-transform group-hover:scale-105">
                 <img src={cat.image} alt={cat.label} className="h-full w-full object-cover" loading="lazy" />
               </div>
-              <span className="text-[12.5px] font-medium text-[var(--ink)] group-hover:text-[var(--accent)]">
+              <span className="text-[12.5px] font-medium text-[var(--ink)] group-hover:text-primary">
                 {cat.label}
               </span>
             </button>
@@ -201,11 +210,11 @@ export function HomePage({
       </section>
 
       {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-[var(--danger-soft)] px-4 py-3 text-[13px] text-[var(--danger)]">
+        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
           <span>{error}</span>
-          <button type="button" onClick={load} className="font-semibold underline">
+          <Button type="button" variant="link" size="xs" onClick={load} className="h-auto p-0 font-semibold text-danger hover:text-danger">
             Retry
-          </button>
+          </Button>
         </div>
       )}
 
@@ -281,13 +290,15 @@ function DiscoveryRow({
           <h2 className="text-[19px] font-semibold text-[var(--ink)]">{title}</h2>
           <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>
         </div>
-        <button
+        <Button
           type="button"
+          variant="link"
+          size="sm"
           onClick={onSeeAll}
-          className="shrink-0 text-[12.5px] font-medium text-[var(--accent)] hover:underline"
+          className="h-auto shrink-0 p-0 text-[12.5px] font-medium"
         >
           See all
-        </button>
+        </Button>
       </div>
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {restaurants.map((r) => (
