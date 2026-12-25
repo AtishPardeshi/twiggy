@@ -11,6 +11,10 @@ import {
   Star,
   XCircle,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Separator } from '@/components/ui/separator';
 import type { DishView, OrderPreview, OrderStatus, OrderView, RestaurantView, ToolTraceItem } from '../types';
 import { getFoodImage } from '../foodImages';
 
@@ -92,11 +96,13 @@ export function ToolTracePanel({ traces }: { traces: ToolTraceItem[] }) {
 
   return (
     <div className="mb-2">
-      <button
+      <Button
         type="button"
+        variant="ghost"
+        size="xs"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="inline-flex items-center gap-1.5 rounded-lg px-1.5 py-1 text-[11.5px] font-medium text-[var(--ink-subtle)] transition-colors hover:bg-[var(--surface-hover)] hover:text-[var(--ink-muted)]"
+        className="h-7 gap-1.5 px-1.5 text-[11.5px] font-medium text-[var(--ink-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-muted)]"
       >
         {expanded ? (
           <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
@@ -106,11 +112,11 @@ export function ToolTracePanel({ traces }: { traces: ToolTraceItem[] }) {
         <span>{traces.length} tool step{traces.length > 1 ? 's' : ''}</span>
         <span className="font-mono-num text-[11px]">{totalMs}ms</span>
         {blockedCount > 0 && (
-          <span className="rounded-md bg-[var(--danger-soft)] px-1.5 py-0.5 text-[10.5px] font-medium text-[var(--danger)]">
+          <Badge variant="danger" className="h-4.5 rounded-md px-1.5 py-0 text-[10.5px] font-medium">
             {blockedCount} blocked
-          </span>
+          </Badge>
         )}
-      </button>
+      </Button>
 
       {expanded && (
         <ul className="mt-1.5 divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
@@ -119,15 +125,15 @@ export function ToolTracePanel({ traces }: { traces: ToolTraceItem[] }) {
               <div className="flex items-center justify-between gap-2">
                 <div className="flex min-w-0 items-center gap-2">
                   {t.ok ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-[var(--veg)]" aria-hidden="true" />
+                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-veg" aria-hidden="true" />
                   ) : (
-                    <XCircle className="h-3.5 w-3.5 shrink-0 text-[var(--danger)]" aria-hidden="true" />
+                    <XCircle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
                   )}
                   <code className="font-mono-num text-[11.5px] font-medium text-[var(--ink)]">{t.tool}</code>
                   {t.blocked_code && (
-                    <span className="font-mono-num rounded bg-[var(--danger-soft)] px-1.5 py-0.5 text-[10px] font-medium text-[var(--danger)]">
+                    <Badge variant="danger" className="font-mono-num h-4 rounded px-1.5 py-0 text-[10px] font-medium">
                       {t.blocked_code}
-                    </span>
+                    </Badge>
                   )}
                 </div>
                 <span className="font-mono-num shrink-0 text-[10.5px] text-[var(--ink-subtle)]">{t.duration_ms}ms</span>
@@ -148,7 +154,7 @@ export function SpiceLabel({ level }: { level: number }) {
   const label = level >= 4 ? 'Hot' : level === 3 ? 'Medium' : 'Light';
   return (
     <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--ink-muted)]" title={`Spice ${level}/5`}>
-      <Flame className="h-3 w-3 text-[var(--accent)]" aria-hidden="true" />
+      <Flame className="h-3 w-3 text-primary" aria-hidden="true" />
       <span>{label}</span>
     </span>
   );
@@ -163,7 +169,7 @@ export function DishMiniCard({
 }) {
   const img = getFoodImage(undefined, dish.name);
   return (
-    <div className="flex gap-3 rounded-xl border border-[var(--border)] bg-[var(--surface)] p-2.5 transition-colors hover:border-[var(--border-strong)]">
+    <Card size="sm" className="flex-row gap-3 border border-[var(--border)] bg-[var(--surface)] p-2.5 ring-0 transition-colors hover:border-[var(--border-strong)]">
       <img
         src={img}
         alt={dish.name}
@@ -189,18 +195,20 @@ export function DishMiniCard({
             <SpiceLabel level={dish.spice_level} />
           </div>
           {onAdd && (
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="xs"
               onClick={() => onAdd(dish)}
               disabled={!dish.safe_for_user || dish.restaurant_is_open === false}
-              className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11.5px] font-semibold text-[var(--veg)] transition-colors hover:border-[var(--veg)] hover:bg-[var(--veg-soft)]"
+              className="h-7 border-[var(--border-strong)] px-3 text-[11.5px] font-semibold text-veg hover:border-veg hover:bg-veg-soft hover:text-veg"
             >
               {!dish.safe_for_user ? 'Blocked' : dish.restaurant_is_open === false ? 'Closed' : 'Add'}
-            </button>
+            </Button>
           )}
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -240,10 +248,10 @@ export function RestaurantMiniCard({
         <div>
           <div className="flex items-start justify-between gap-2">
             <span className="truncate text-[14px] font-semibold text-[var(--ink)]">{restaurant.name}</span>
-            <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[var(--veg)] px-1.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-white">
+            <Badge className="font-mono-num shrink-0 gap-0.5 rounded-md border-transparent bg-veg px-1.5 py-0.5 text-[10.5px] font-semibold text-white">
               {restaurant.rating.toFixed(1)}
               <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
-            </span>
+            </Badge>
           </div>
           <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">{restaurant.cuisine}</p>
         </div>
@@ -270,7 +278,7 @@ export function OrderPreviewCard({
   busy?: boolean;
 }) {
   return (
-    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--border-strong)] bg-[var(--surface)]">
+    <Card className="mt-3 gap-0 border border-[var(--border-strong)] bg-[var(--surface)] py-0 ring-0">
       <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
         <div className="min-w-0">
           <p className="truncate text-[14px] font-semibold text-[var(--ink)]">{preview.restaurant_name}</p>
@@ -314,7 +322,8 @@ export function OrderPreviewCard({
             <span>Taxes &amp; charges</span>
             <span className="font-mono-num">₹{preview.pricing.platform_fee + preview.pricing.gst}</span>
           </div>
-          <div className="flex justify-between border-t border-[var(--border)] pt-2 text-[13.5px] font-semibold text-[var(--ink)]">
+          <Separator className="my-2" />
+          <div className="flex justify-between text-[13.5px] font-semibold text-[var(--ink)]">
             <span>To pay</span>
             <span className="font-mono-num">₹{preview.pricing.total}</span>
           </div>
@@ -325,48 +334,54 @@ export function OrderPreviewCard({
           <span className="leading-snug">{preview.delivery_address}</span>
         </div>
 
-        <div className="mt-2.5 flex flex-wrap items-center gap-3 text-[11.5px] text-[var(--veg)]">
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+        <div className="mt-2.5 flex flex-wrap items-center gap-2">
+          <Badge variant="veg" className="font-normal">
+            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
             Matches {preview.guardrail_summary.diet_checked} diet
-          </span>
-          <span className="inline-flex items-center gap-1">
-            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+          </Badge>
+          <Badge variant="veg" className="font-normal">
+            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
             {preview.guardrail_summary.allergens_checked.length > 0
               ? `No ${preview.guardrail_summary.allergens_checked.join(', ')}`
               : 'Allergens checked'}
-          </span>
+          </Badge>
         </div>
 
         {preview.requires_high_value_reconfirm && (
-          <div className="mt-2.5 flex items-start gap-2 rounded-lg bg-[var(--amber-soft)] px-3 py-2 text-[11.5px] text-[var(--amber)]">
-            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+          <Badge
+            variant="amber"
+            className="mt-2.5 h-auto w-full justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-[11.5px] font-normal"
+          >
+            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
             <span>Orders above ₹{preview.high_value_threshold} require a second confirmation before payment.</span>
-          </div>
+          </Badge>
         )}
 
         <div className="mt-3.5 flex items-center gap-2">
-          <button
+          <Button
             type="button"
+            size="lg"
             disabled={busy}
             onClick={onConfirm}
-            className="flex-1 rounded-lg bg-[var(--accent)] px-4 py-2.5 text-[13px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+            className="h-10 flex-1 text-[13px] font-semibold"
           >
             {preview.requires_high_value_reconfirm
               ? 'Continue to second confirmation'
               : `Place order · ₹${preview.pricing.total}`}
-          </button>
-          <button
+          </Button>
+          <Button
             type="button"
+            variant="outline"
+            size="lg"
             disabled={busy}
             onClick={onCancel}
-            className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-[13px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+            className="h-10 border-[var(--border-strong)] px-3.5 text-[13px] font-medium text-[var(--ink-muted)]"
           >
             Cancel
-          </button>
+          </Button>
         </div>
       </div>
-    </div>
+    </Card>
   );
 }
 
@@ -391,16 +406,16 @@ export function OrderLiveCard({
   };
 
   return (
-    <div className="mt-3 overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] p-4">
+    <Card className="mt-3 gap-0 border border-[var(--border)] bg-[var(--surface)] p-4 ring-0">
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <div className="flex items-center gap-2">
             {!isCancelled && !isDelivered && (
-              <span className="live-dot h-2 w-2 rounded-full bg-[var(--accent)]" aria-hidden="true" />
+              <span className="live-dot h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
             )}
             <span
               className={`text-[12px] font-semibold ${
-                isCancelled ? 'text-[var(--danger)]' : isDelivered ? 'text-[var(--veg)]' : 'text-[var(--ink)]'
+                isCancelled ? 'text-danger' : isDelivered ? 'text-veg' : 'text-[var(--ink)]'
               }`}
             >
               {statusText[order.status]}
@@ -412,7 +427,7 @@ export function OrderLiveCard({
         <div className="shrink-0 text-right">
           <p className="font-mono-num text-[14px] font-semibold text-[var(--ink)]">₹{order.pricing.total}</p>
           {!isCancelled && !isDelivered && (
-            <p className="font-mono-num mt-0.5 text-[11.5px] font-medium text-[var(--accent)]">
+            <p className="font-mono-num mt-0.5 text-[11.5px] font-medium text-primary">
               {order.remaining_eta_minutes} min away
             </p>
           )}
@@ -427,7 +442,7 @@ export function OrderLiveCard({
               <div key={step} className="flex flex-1 flex-col gap-1.5">
                 <div
                   className={`h-1 w-full rounded-full ${
-                    done ? (isDelivered ? 'bg-[var(--veg)]' : 'bg-[var(--accent)]') : 'bg-[var(--border)]'
+                    done ? (isDelivered ? 'bg-veg' : 'bg-primary') : 'bg-[var(--border)]'
                   }`}
                 />
                 <span
@@ -451,18 +466,21 @@ export function OrderLiveCard({
         </div>
       )}
 
-      <div className="mt-3 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2.5 text-[11.5px] text-[var(--ink-muted)]">
+      <Separator className="mt-3 mb-2.5" />
+      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
         <span className="truncate">{order.events[order.events.length - 1]?.note ?? 'Updating status'}</span>
         {order.can_cancel && onCancel && (
-          <button
+          <Button
             type="button"
+            variant="link"
+            size="xs"
             onClick={() => onCancel(order.id)}
-            className="shrink-0 text-[11.5px] font-medium text-[var(--danger)] hover:underline"
+            className="h-auto shrink-0 p-0 text-[11.5px] font-medium text-danger hover:text-danger"
           >
             Cancel order
-          </button>
+          </Button>
         )}
       </div>
-    </div>
+    </Card>
   );
 }

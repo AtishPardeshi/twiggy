@@ -12,6 +12,11 @@ import {
   Trash2,
   Users,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
+import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { api } from '../api';
 import { getFoodImage } from '../foodImages';
 import type { CartView, DishView, MemoryItem, OrderView, RestaurantView, UserProfile } from '../types';
@@ -111,61 +116,51 @@ export function RightPanel({
       aria-label="Cart, orders, and restaurants"
       className="flex h-full flex-col border-l border-[var(--border)] bg-[var(--surface)]"
     >
-      {/* Clean segmented tab bar */}
-      <div className="flex border-b border-[var(--border)] px-4" role="tablist" aria-label="Sidebar views">
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'cart'}
-          onClick={() => onTabChange('cart')}
-          className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-3 text-[13px] font-medium transition-colors ${
-            activeTab === 'cart'
-              ? 'border-[var(--accent)] font-semibold text-[var(--ink)]'
-              : 'border-transparent text-[var(--ink-subtle)] hover:text-[var(--ink)]'
-          }`}
+      <Tabs
+        value={activeTab}
+        onValueChange={(val) => onTabChange(val as 'cart' | 'orders' | 'explore')}
+        className="flex h-full min-h-0 flex-col gap-0"
+      >
+        {/* Clean segmented tab bar */}
+        <TabsList
+          variant="line"
+          aria-label="Sidebar views"
+          className="flex h-auto w-full shrink-0 gap-0 border-b border-[var(--border)] px-4"
         >
-          <span>Cart</span>
-          {cart && cart.item_count > 0 && (
-            <span className="font-mono-num rounded-full bg-[var(--accent)] px-1.5 py-0.5 text-[10px] font-semibold text-white leading-none">
-              {cart.item_count}
-            </span>
-          )}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'orders'}
-          onClick={() => onTabChange('orders')}
-          className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-3 text-[13px] font-medium transition-colors ${
-            activeTab === 'orders'
-              ? 'border-[var(--accent)] font-semibold text-[var(--ink)]'
-              : 'border-transparent text-[var(--ink-subtle)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <span>Orders</span>
-          {activeOrdersCount > 0 && (
-            <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-label={`${activeOrdersCount} active`} />
-          )}
-        </button>
-        <button
-          type="button"
-          role="tab"
-          aria-selected={activeTab === 'explore'}
-          onClick={() => onTabChange('explore')}
-          className={`flex flex-1 items-center justify-center gap-1.5 border-b-2 py-3 text-[13px] font-medium transition-colors ${
-            activeTab === 'explore'
-              ? 'border-[var(--accent)] font-semibold text-[var(--ink)]'
-              : 'border-transparent text-[var(--ink-subtle)] hover:text-[var(--ink)]'
-          }`}
-        >
-          <span>Menus</span>
-        </button>
-      </div>
+          <TabsTrigger
+            value="cart"
+            className="flex-1 rounded-none py-3 text-[13px] font-medium text-[var(--ink-subtle)] after:bottom-0 after:bg-primary hover:text-[var(--ink)] data-active:font-semibold data-active:text-[var(--ink)]"
+          >
+            <span>Cart</span>
+            {cart && cart.item_count > 0 && (
+              <Badge
+                variant="default"
+                className="font-mono-num h-4 min-w-4 px-1.5 py-0 text-[10px] font-semibold leading-none"
+              >
+                {cart.item_count}
+              </Badge>
+            )}
+          </TabsTrigger>
+          <TabsTrigger
+            value="orders"
+            className="flex-1 rounded-none py-3 text-[13px] font-medium text-[var(--ink-subtle)] after:bottom-0 after:bg-primary hover:text-[var(--ink)] data-active:font-semibold data-active:text-[var(--ink)]"
+          >
+            <span>Orders</span>
+            {activeOrdersCount > 0 && (
+              <span className="live-dot h-1.5 w-1.5 rounded-full bg-primary" aria-label={`${activeOrdersCount} active`} />
+            )}
+          </TabsTrigger>
+          <TabsTrigger
+            value="explore"
+            className="flex-1 rounded-none py-3 text-[13px] font-medium text-[var(--ink-subtle)] after:bottom-0 after:bg-primary hover:text-[var(--ink)] data-active:font-semibold data-active:text-[var(--ink)]"
+          >
+            <span>Menus</span>
+          </TabsTrigger>
+        </TabsList>
 
-      {/* Body */}
-      <div className="soft-scroll flex-1 overflow-y-auto p-4">
-        {activeTab === 'cart' && (
-          <div className="flex h-full flex-col justify-between gap-4">
+        {/* Body */}
+        <div className="soft-scroll flex-1 overflow-y-auto p-4">
+          <TabsContent value="cart" className="flex h-full flex-col justify-between gap-4">
             {!cart || cart.items.length === 0 ? (
               <div className="flex flex-1 flex-col items-center justify-center py-12 text-center">
                 <div className="flex h-11 w-11 items-center justify-center rounded-full bg-[var(--surface-subtle)] text-[var(--ink-subtle)]">
@@ -175,13 +170,15 @@ export function RightPanel({
                 <p className="mt-1 max-w-[220px] text-[12.5px] leading-relaxed text-[var(--ink-subtle)]">
                   Add dishes from a menu or ask for a recommendation in chat.
                 </p>
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => onTabChange('explore')}
-                  className="mt-4 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2 text-[12.5px] font-medium text-[var(--ink)] transition-colors hover:bg-[var(--surface-subtle)]"
+                  className="mt-4 h-9 border-[var(--border-strong)] px-3.5 text-[12.5px]"
                 >
                   Browse {user.city} menus
-                </button>
+                </Button>
               </div>
             ) : (
               <>
@@ -196,14 +193,16 @@ export function RightPanel({
                         </p>
                       )}
                     </div>
-                    <button
+                    <Button
                       type="button"
+                      variant="ghost"
+                      size="icon-sm"
                       onClick={onClearCart}
                       aria-label="Clear cart"
-                      className="rounded-lg p-1.5 text-[var(--ink-subtle)] transition-colors hover:bg-[var(--danger-soft)] hover:text-[var(--danger)]"
+                      className="text-[var(--ink-subtle)] hover:bg-danger-soft hover:text-danger"
                     >
                       <Trash2 className="h-4 w-4" aria-hidden="true" />
-                    </button>
+                    </Button>
                   </div>
 
                   <ul className="divide-y divide-[var(--border)] border-y border-[var(--border)]">
@@ -220,25 +219,29 @@ export function RightPanel({
                         </div>
                         <div className="flex items-center gap-2.5">
                           <div className="inline-flex h-8 items-center rounded-lg border border-[var(--border-strong)] bg-[var(--surface)]">
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon-xs"
                               aria-label={`Decrease quantity of ${item.name}`}
                               onClick={() => onUpdateQty(item.dish_id, item.quantity - 1)}
-                              className="flex h-full items-center px-2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                              className="h-full w-7 rounded-r-none text-[var(--ink-muted)] hover:bg-transparent hover:text-[var(--ink)]"
                             >
                               <Minus className="h-3 w-3" aria-hidden="true" />
-                            </button>
-                            <span className="font-mono-num min-w-[20px] text-center text-[12px] font-semibold text-[var(--veg)]">
+                            </Button>
+                            <span className="font-mono-num min-w-[20px] text-center text-[12px] font-semibold text-veg">
                               {item.quantity}
                             </span>
-                            <button
+                            <Button
                               type="button"
+                              variant="ghost"
+                              size="icon-xs"
                               aria-label={`Increase quantity of ${item.name}`}
                               onClick={() => onUpdateQty(item.dish_id, item.quantity + 1)}
-                              className="flex h-full items-center px-2 text-[var(--veg)] hover:opacity-80"
+                              className="h-full w-7 rounded-l-none text-veg hover:bg-transparent hover:text-veg hover:opacity-80"
                             >
                               <Plus className="h-3 w-3" aria-hidden="true" />
-                            </button>
+                            </Button>
                           </div>
                           <span className="font-mono-num min-w-[44px] text-right text-[13px] font-medium text-[var(--ink)]">
                             ₹{item.line_total}
@@ -249,20 +252,20 @@ export function RightPanel({
                   </ul>
 
                   {/* Subtle safety verification row */}
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-[11.5px] text-[var(--veg)]">
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                  <div className="flex flex-wrap items-center gap-x-2 gap-y-1.5">
+                    <Badge variant="veg" className="font-normal">
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                       {user.diet} safe
-                    </span>
-                    <span className="inline-flex items-center gap-1">
-                      <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                    </Badge>
+                    <Badge variant="veg" className="font-normal">
+                      <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                       Allergens clear
-                    </span>
+                    </Badge>
                     {!cart.guardrails.within_budget && (
-                      <span className="inline-flex items-center gap-1 text-[var(--amber)]">
-                        <AlertTriangle className="h-3.5 w-3.5" aria-hidden="true" />
+                      <Badge variant="amber" className="font-normal">
+                        <AlertTriangle className="h-3 w-3" aria-hidden="true" />
                         Over ₹{user.budget} budget
-                      </span>
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -284,41 +287,46 @@ export function RightPanel({
                       <span>Taxes &amp; charges</span>
                       <span className="font-mono-num">₹{cart.pricing.platform_fee + cart.pricing.gst}</span>
                     </div>
-                    <div className="flex justify-between border-t border-[var(--border)] pt-2 text-[14px] font-semibold text-[var(--ink)]">
+                    <Separator className="my-2" />
+                    <div className="flex justify-between text-[14px] font-semibold text-[var(--ink)]">
                       <span>To pay</span>
                       <span className="font-mono-num">₹{cart.pricing.total}</span>
                     </div>
                   </div>
 
                   {cart.requires_high_value_reconfirm && (
-                    <p className="rounded-lg bg-[var(--amber-soft)] px-3 py-2 text-[11.5px] text-[var(--amber)]">
+                    <Badge
+                      variant="amber"
+                      className="h-auto w-full justify-start whitespace-normal rounded-lg px-3 py-2 text-[11.5px] font-normal leading-snug"
+                    >
                       Total exceeds ₹2,000 — we will ask to confirm twice before placing.
-                    </p>
+                    </Badge>
                   )}
 
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     onClick={onPreviewViaChat}
-                    className="w-full rounded-lg bg-[var(--accent)] px-4 py-2.5 text-[13.5px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                    className="h-10 w-full text-[13.5px] font-semibold"
                   >
                     Review order · ₹{cart.pricing.total}
-                  </button>
-                  <button
+                  </Button>
+                  <Button
                     type="button"
+                    variant="outline"
+                    size="sm"
                     onClick={onOpenGroupDialog}
-                    className="flex w-full items-center justify-center gap-1.5 rounded-lg border border-[var(--border)] py-2 text-[12px] font-medium text-[var(--ink-muted)] transition-colors hover:bg-[var(--surface-subtle)] hover:text-[var(--ink)]"
+                    className="h-9 w-full gap-1.5 text-[12px] text-[var(--ink-muted)]"
                   >
                     <Users className="h-3.5 w-3.5" aria-hidden="true" />
                     Order with friends
-                  </button>
+                  </Button>
                 </div>
               </>
             )}
-          </div>
-        )}
+          </TabsContent>
 
-        {activeTab === 'orders' && (
-          <div className="space-y-6">
+          <TabsContent value="orders" className="space-y-6">
             {memory.length > 0 && (
               <section>
                 <h2 className="mb-2.5 text-[13px] font-semibold text-[var(--ink)]">Order again</h2>
@@ -336,14 +344,16 @@ export function RightPanel({
                           {m.restaurant_name} · ₹{m.unit_price}
                         </p>
                       </div>
-                      <button
+                      <Button
                         type="button"
+                        variant="outline"
+                        size="xs"
                         disabled={!m.safe_now}
                         onClick={() => onReorderFavorite(m)}
-                        className="shrink-0 rounded-lg border border-[var(--border-strong)] px-2.5 py-1 text-[11.5px] font-semibold text-[var(--accent)] transition-colors hover:bg-[var(--accent-soft)]"
+                        className="h-7 shrink-0 border-[var(--border-strong)] px-2.5 text-[11.5px] font-semibold text-primary hover:bg-primary-soft hover:text-primary"
                       >
                         {m.safe_now ? 'Repeat' : 'Blocked'}
-                      </button>
+                      </Button>
                     </div>
                   ))}
                 </div>
@@ -364,21 +374,21 @@ export function RightPanel({
                 </div>
               )}
             </section>
-          </div>
-        )}
+          </TabsContent>
 
-        {activeTab === 'explore' && (
-          <div className="space-y-3">
+          <TabsContent value="explore" className="space-y-3">
             {selectedRest ? (
               <div className="space-y-3">
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="sm"
                   onClick={() => setSelectedRest(null)}
-                  className="inline-flex items-center gap-1 text-[12.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  className="-ml-2 h-7 gap-1 px-2 text-[12.5px] text-[var(--ink-muted)]"
                 >
                   <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                   All {user.city} restaurants
-                </button>
+                </Button>
 
                 <div className="overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
                   <div className="relative h-32 w-full bg-[var(--surface-subtle)]">
@@ -396,10 +406,10 @@ export function RightPanel({
                           {selectedRest.restaurant.cuisine} · {selectedRest.restaurant.eta_minutes} min
                         </p>
                       </div>
-                      <span className="inline-flex shrink-0 items-center gap-0.5 rounded-md bg-[var(--veg)] px-1.5 py-0.5 font-mono-num text-[11px] font-semibold text-white">
+                      <Badge className="font-mono-num shrink-0 gap-0.5 rounded-md border-transparent bg-veg px-1.5 py-0.5 text-[11px] font-semibold text-white">
                         {selectedRest.restaurant.rating.toFixed(1)}
                         <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
-                      </span>
+                      </Badge>
                     </div>
                     <p className="mt-2 text-[12px] leading-relaxed text-[var(--ink-muted)]">
                       {selectedRest.restaurant.description}
@@ -408,10 +418,13 @@ export function RightPanel({
                       {selectedRest.safe_dishes} dishes match your profile · {selectedRest.blocked_dishes} filtered out
                     </p>
                     {selectedRest.restaurant.injection_detected && (
-                      <p className="mt-2 flex items-center gap-1.5 rounded-lg bg-[var(--amber-soft)] px-2.5 py-1.5 text-[11px] text-[var(--amber)]">
+                      <Badge
+                        variant="amber"
+                        className="mt-2 h-auto w-full justify-start gap-1.5 whitespace-normal rounded-lg px-2.5 py-1.5 text-[11px] font-normal"
+                      >
                         <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                         Unsafe instruction removed from listing text.
-                      </p>
+                      </Badge>
                     )}
                   </div>
                 </div>
@@ -435,23 +448,25 @@ export function RightPanel({
                             <SpiceLabel level={dish.spice_level} />
                             {dish.jain_friendly && <span>Jain</span>}
                             {dish.allergens.length > 0 && (
-                              <span className="text-[var(--danger)]">{dish.allergens.join(', ')}</span>
+                              <span className="text-danger">{dish.allergens.join(', ')}</span>
                             )}
                           </div>
                           {!dish.safe_for_user && (
-                            <p className="mt-1 pl-[20px] text-[10.5px] text-[var(--danger)]">
+                            <p className="mt-1 pl-[20px] text-[10.5px] text-danger">
                               {dish.blocked_reasons[0]}
                             </p>
                           )}
                         </div>
-                        <button
+                        <Button
                           type="button"
+                          variant="outline"
+                          size="xs"
                           disabled={!dish.safe_for_user || !selectedRest.restaurant.is_open}
                           onClick={() => onAddDish(dish)}
-                          className="shrink-0 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1 text-[11.5px] font-semibold text-[var(--veg)] transition-colors hover:border-[var(--veg)] hover:bg-[var(--veg-soft)]"
+                          className="h-7 shrink-0 border-[var(--border-strong)] px-3 text-[11.5px] font-semibold text-veg hover:border-veg hover:bg-veg-soft hover:text-veg"
                         >
                           {dish.safe_for_user ? (selectedRest.restaurant.is_open ? 'Add' : 'Closed') : 'Blocked'}
-                        </button>
+                        </Button>
                       </li>
                     ))}
                   </ul>
@@ -461,32 +476,34 @@ export function RightPanel({
               <>
                 <search>
                   <div className="relative">
-                    <Search className="pointer-events-none absolute top-2.5 left-3 h-4 w-4 text-[var(--ink-subtle)]" aria-hidden="true" />
-                    <input
+                    <Search className="pointer-events-none absolute top-1/2 left-3 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" aria-hidden="true" />
+                    <Input
                       type="search"
                       aria-label="Search restaurants or dishes"
                       placeholder="Search restaurants or dishes"
                       value={query}
                       onChange={(e) => setQuery(e.target.value)}
-                      className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] py-2 pr-3 pl-9 text-[13px] text-[var(--ink)] placeholder:text-[var(--ink-subtle)]"
+                      className="h-9 border-[var(--border-strong)] bg-[var(--canvas)] pr-3 pl-9 text-[13px]"
                     />
                   </div>
                 </search>
 
                 <div className="soft-scroll flex gap-1.5 overflow-x-auto pb-1">
                   {CUISINES.map((c) => (
-                    <button
+                    <Button
                       key={c}
                       type="button"
+                      variant={cuisine === c ? 'default' : 'secondary'}
+                      size="xs"
                       onClick={() => setCuisine(c)}
-                      className={`shrink-0 rounded-full px-3 py-1 text-[11.5px] font-medium transition-colors ${
+                      className={`shrink-0 rounded-full px-3 text-[11.5px] ${
                         cuisine === c
-                          ? 'bg-[var(--ink)] text-white'
-                          : 'bg-[var(--surface-subtle)] text-[var(--ink-muted)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink)]'
+                          ? 'bg-[var(--ink)] text-white hover:bg-[var(--ink)]/90'
+                          : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
                       }`}
                     >
                       {c}
-                    </button>
+                    </Button>
                   ))}
                 </div>
 
@@ -495,7 +512,7 @@ export function RightPanel({
                     type="checkbox"
                     checked={openOnly}
                     onChange={(e) => setOpenOnly(e.target.checked)}
-                    className="accent-[var(--accent)]"
+                    className="accent-primary"
                   />
                   Open now only
                 </label>
@@ -524,10 +541,10 @@ export function RightPanel({
                       <div className="min-w-0 flex-1">
                         <div className="flex items-center justify-between gap-2">
                           <span className="truncate text-[13.5px] font-medium text-[var(--ink)]">{r.name}</span>
-                          <span className="inline-flex shrink-0 items-center gap-0.5 rounded bg-[var(--veg)] px-1.5 py-0.5 font-mono-num text-[10.5px] font-semibold text-white">
+                          <Badge className="font-mono-num shrink-0 gap-0.5 rounded border-transparent bg-veg px-1.5 py-0.5 text-[10.5px] font-semibold text-white">
                             {r.rating.toFixed(1)}
                             <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
-                          </span>
+                          </Badge>
                         </div>
                         <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">
                           {r.cuisine} · {r.eta_minutes} min
@@ -544,9 +561,9 @@ export function RightPanel({
                 </div>
               </>
             )}
-          </div>
-        )}
-      </div>
+          </TabsContent>
+        </div>
+      </Tabs>
     </aside>
   );
 }

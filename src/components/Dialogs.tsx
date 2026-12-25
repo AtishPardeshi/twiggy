@@ -9,6 +9,9 @@ import {
   Users,
   X,
 } from 'lucide-react';
+import { Button } from '@/components/ui/button';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { ALL_ALLERGENS, ALL_CITIES, type Allergen, type Diet, type UserProfile } from '../types';
 import { api } from '../api';
 
@@ -78,19 +81,21 @@ export function CopyButton({ text, label = 'Copy', ariaLabel }: { text: string; 
 
   return (
     <span className="inline-flex items-center gap-1.5">
-      <button
+      <Button
         type="button"
+        variant="outline"
+        size="xs"
         onClick={handleCopy}
         aria-label={ariaLabel}
-        className="inline-flex min-h-[30px] items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-xs font-medium text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
+        className="min-h-[30px] gap-1.5 px-2.5 text-xs font-medium"
       >
         {status === 'copied' ? (
-          <Check className="h-3.5 w-3.5 text-[var(--veg)]" aria-hidden="true" />
+          <Check className="h-3.5 w-3.5 text-veg" aria-hidden="true" />
         ) : (
           <Copy className="h-3.5 w-3.5" aria-hidden="true" />
         )}
         <span>{status === 'copied' ? 'Copied' : status === 'failed' ? 'Failed' : label}</span>
-      </button>
+      </Button>
       <span className="visually-hidden" role="status">
         {status === 'copied' ? 'Copied to clipboard' : status === 'failed' ? 'Copy failed' : ''}
       </span>
@@ -391,14 +396,16 @@ export function ProfileAuthDialog({
             Diet, allergens, and delivery address are enforced in code on every MCP tool call.
           </p>
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onClose}
           aria-label="Close dialog"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+          className="h-8 w-8 text-[var(--ink-muted)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <div className="soft-scroll max-h-[75dvh] overflow-y-auto px-6 py-5">
@@ -453,7 +460,7 @@ export function ProfileAuthDialog({
               <label htmlFor="login-email" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
                 Email
               </label>
-              <input
+              <Input
                 id="login-email"
                 name="email"
                 type="email"
@@ -463,7 +470,7 @@ export function ProfileAuthDialog({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="demo@twiggy.in"
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 text-sm text-[var(--ink)]"
+                className="h-10 rounded-xl border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-sm"
               />
             </div>
 
@@ -472,7 +479,7 @@ export function ProfileAuthDialog({
                 Password
               </label>
               <div className="relative">
-                <input
+                <Input
                   id="login-password"
                   name="password"
                   type={showPwd ? 'text' : 'password'}
@@ -480,30 +487,33 @@ export function ProfileAuthDialog({
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3.5 py-2.5 pr-11 text-sm text-[var(--ink)]"
+                  className="h-10 rounded-xl border-[var(--border-strong)] bg-[var(--surface)] px-3.5 pr-11 text-sm"
                 />
-                <button
+                <Button
                   type="button"
+                  variant="ghost"
+                  size="icon-sm"
                   aria-pressed={showPwd}
                   aria-label={showPwd ? 'Hide password' : 'Show password'}
                   onClick={() => setShowPwd((v) => !v)}
-                  className="absolute inset-y-0 right-0 flex items-center px-3 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                  className="absolute inset-y-0 right-1 my-auto h-8 w-8 text-[var(--ink-muted)] hover:bg-transparent hover:text-[var(--ink)]"
                 >
                   {showPwd ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
-                </button>
+                </Button>
               </div>
               <p className="mt-1.5 text-[11px] text-[var(--ink-muted)]">
                 Demo account: <code className="font-mono-num">demo@twiggy.in</code> / <code className="font-mono-num">twiggy123</code>
               </p>
             </div>
 
-            <button
+            <Button
               type="submit"
+              size="lg"
               disabled={saving}
-              className="w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+              className="h-10 w-full rounded-xl text-sm font-semibold"
             >
               {saving ? 'Signing in…' : 'Sign in'}
-            </button>
+            </Button>
           </form>
           </>
         )}
@@ -694,27 +704,30 @@ export function ProfileAuthDialog({
 
             <div className="flex items-center justify-between gap-3 pt-2">
               {tab === 'profile' ? (
-                <button
+                <Button
                   type="button"
+                  variant="outline"
+                  size="sm"
                   onClick={() => {
                     onLogout();
                     onClose();
                   }}
-                  className="inline-flex items-center gap-1.5 rounded-xl border border-[var(--border)] px-3.5 py-2 text-xs font-semibold text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+                  className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[var(--ink-muted)]"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
                   Switch user
-                </button>
+                </Button>
               ) : (
                 <span />
               )}
-              <button
+              <Button
                 type="submit"
+                size="lg"
                 disabled={saving}
-                className="rounded-xl bg-[var(--accent)] px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[var(--accent-hover)]"
+                className="h-10 rounded-xl px-5 text-sm font-semibold"
               >
                 {saving ? 'Saving…' : tab === 'profile' ? 'Save safety profile' : 'Create account'}
-              </button>
+              </Button>
             </div>
           </form>
           </>
@@ -768,14 +781,16 @@ export function McpConfigDialog({
             Use Claude Desktop, Cursor, or MCP Inspector with your personal Bearer token.
           </p>
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onClose}
           aria-label="Close MCP config dialog"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+          className="h-8 w-8 text-[var(--ink-muted)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <div className="soft-scroll max-h-[75dvh] space-y-5 overflow-y-auto px-6 py-5">
@@ -891,7 +906,7 @@ export function GroupOrderDialog({
     <dialog ref={ref} {...({ closedby: 'any' } as Record<string, string>)} aria-labelledby="group-dialog-title">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-[var(--accent-soft)] text-[var(--accent)]">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary">
             <Users className="h-4.5 w-4.5" aria-hidden="true" />
           </div>
           <div>
@@ -901,32 +916,35 @@ export function GroupOrderDialog({
             <p className="text-xs text-[var(--ink-muted)]">Friends pick dishes without logging in; your guardrails apply on import.</p>
           </div>
         </div>
-        <button
+        <Button
           type="button"
+          variant="ghost"
+          size="icon-sm"
           onClick={onClose}
           aria-label="Close group order dialog"
-          className="inline-flex h-8 w-8 items-center justify-center rounded-lg text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)]"
+          className="h-8 w-8 text-[var(--ink-muted)]"
         >
           <X className="h-4 w-4" aria-hidden="true" />
-        </button>
+        </Button>
       </div>
 
       <div className="space-y-4 px-6 py-5">
         {error && (
-          <div role="alert" className="rounded-xl bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs text-[var(--danger)]">
+          <div role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger">
             {error}
           </div>
         )}
 
         {!groupCode ? (
-          <button
+          <Button
             type="button"
+            size="lg"
             disabled={loading}
             onClick={handleCreate}
-            className="w-full rounded-xl bg-[var(--accent)] px-4 py-2.5 text-sm font-semibold text-white hover:bg-[var(--accent-hover)]"
+            className="h-10 w-full rounded-xl text-sm font-semibold"
           >
             {loading ? 'Creating shareable link…' : 'Create new group order link'}
-          </button>
+          </Button>
         ) : (
           <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
             <p className="text-xs font-medium text-[var(--ink-muted)]">Active link for {restName}</p>
@@ -935,44 +953,48 @@ export function GroupOrderDialog({
                 href={shareUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono-num truncate text-xs font-semibold text-[var(--accent)] underline"
+                className="font-mono-num truncate text-xs font-semibold text-primary underline hover:text-primary-hover"
               >
                 {shareUrl}
               </a>
               <CopyButton text={shareUrl} ariaLabel="Copy group order share link" />
             </div>
-            <button
+            <Button
               type="button"
+              size="sm"
               onClick={handleImport}
               disabled={loading}
-              className="mt-3 w-full rounded-lg bg-[var(--ink)] px-3 py-2 text-xs font-semibold text-white hover:opacity-90"
+              className="mt-3 h-9 w-full rounded-lg bg-[var(--ink)] text-xs font-semibold text-white hover:bg-[var(--ink)]/90"
             >
               Import friends&apos; picks into my safe cart
-            </button>
+            </Button>
           </div>
         )}
 
-        <div className="border-t border-[var(--border)] pt-4">
+        <Separator />
+        <div>
           <label htmlFor="group-code-input" className="mb-1.5 block text-xs font-semibold text-[var(--ink)]">
             Already have a group code?
           </label>
           <div className="flex gap-2">
-            <input
+            <Input
               id="group-code-input"
               type="text"
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               placeholder="e.g. ABC123"
-              className="font-mono-num flex-1 rounded-xl border border-[var(--border-strong)] px-3 py-2 text-xs uppercase"
+              className="font-mono-num h-9 flex-1 rounded-xl border-[var(--border-strong)] px-3 text-xs uppercase"
             />
-            <button
+            <Button
               type="button"
+              variant="outline"
+              size="sm"
               onClick={handleImport}
               disabled={!joinCode.trim() || loading}
-              className="rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2 text-xs font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+              className="h-9 rounded-xl border-[var(--border-strong)] px-4 text-xs font-semibold"
             >
               Import
-            </button>
+            </Button>
           </div>
         </div>
       </div>

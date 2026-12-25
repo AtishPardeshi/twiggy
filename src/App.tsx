@@ -36,6 +36,10 @@ import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { GeniePage } from './pages/GeniePage';
 import { TrustLabPage } from './pages/TrustLabPage';
+import { Button } from '@/components/ui/button';
+import { Badge } from '@/components/ui/badge';
+import { Separator } from '@/components/ui/separator';
+import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
 
 type Route =
   | { page: 'home' }
@@ -83,7 +87,7 @@ function TwiggyMark() {
   return (
     <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0">
       <path
-        fill="var(--accent)"
+        fill="var(--primary)"
         d="M12 2.5C7.6 2.5 4 6.1 4 10.5c0 5.3 6.2 10.2 7.4 11 .4.3.9.3 1.2 0 1.2-.8 7.4-5.7 7.4-11 0-4.4-3.6-8-8-8z"
       />
       <circle cx="12" cy="10.2" r="3" fill="#ffffff" />
@@ -385,103 +389,142 @@ export default function App() {
   ];
 
   return (
-    <div className={`flex flex-col bg-[var(--canvas)] text-[var(--ink)] ${isGenie ? 'h-dvh overflow-hidden' : 'min-h-screen pb-16 lg:pb-0'}`}>
-      {/* Primary Top Navigation */}
-      <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'home' })}
-            className="flex shrink-0 items-center gap-2 text-[var(--ink)]"
-          >
-            <TwiggyMark />
-            <span className="text-[16px] font-semibold tracking-tight">Twiggy</span>
-          </button>
+    <TooltipProvider delay={250}>
+      <div className={`flex flex-col bg-[var(--canvas)] text-[var(--ink)] ${isGenie ? 'h-dvh overflow-hidden' : 'min-h-screen pb-16 lg:pb-0'}`}>
+        {/* Primary Top Navigation */}
+        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate({ page: 'home' })}
+              className="h-9 shrink-0 gap-2 px-1.5 text-[var(--ink)] hover:bg-transparent"
+            >
+              <TwiggyMark />
+              <span className="text-[16px] font-semibold tracking-tight">Twiggy</span>
+            </Button>
 
-          <span className="hidden h-5 w-px bg-[var(--border)] md:block" aria-hidden="true" />
+            <Separator orientation="vertical" className="hidden h-5 md:block" />
 
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'profile' })}
-            className="hidden min-w-0 items-center gap-1 rounded-lg px-2 py-1 text-left transition-colors hover:bg-[var(--surface-subtle)] md:flex"
-          >
-            <MapPin className="h-3.5 w-3.5 shrink-0 text-[var(--accent)]" aria-hidden="true" />
-            <span className="text-[12.5px] font-semibold text-[var(--ink)]">{user.city}</span>
-            <span className="max-w-[140px] truncate text-[12px] text-[var(--ink-subtle)]">
-              {user.address.split(',')[0]}
-            </span>
-            <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
-          </button>
-        </div>
-
-        {/* Desktop Nav Links */}
-        <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
-          {navItems.map((item) => {
-            const active =
-              route.page === item.id ||
-              (item.id === 'explore' && route.page === 'restaurant') ||
-              (item.id === 'orders' && route.page === 'order_detail');
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => navigate(item.route)}
-                className={`inline-flex h-8 items-center gap-1.5 rounded-lg px-3 text-[13px] font-medium transition-colors ${
-                  active
-                    ? item.id === 'genie'
-                      ? 'bg-[var(--accent-soft)] font-semibold text-[var(--accent)]'
-                      : 'bg-[var(--surface-subtle)] font-semibold text-[var(--ink)]'
-                    : 'text-[var(--ink-muted)] hover:bg-[var(--canvas)] hover:text-[var(--ink)]'
-                }`}
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => navigate({ page: 'profile' })}
+                    className="hidden h-8 min-w-0 items-center gap-1 px-2 text-left md:inline-flex"
+                  />
+                }
               >
-                <span>{item.label}</span>
-                {item.id === 'orders' && activeOrdersCount > 0 && (
-                  <span className="live-dot h-1.5 w-1.5 rounded-full bg-[var(--accent)]" aria-hidden="true" />
-                )}
-              </button>
-            );
-          })}
-        </nav>
+                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
+                <span className="text-[12.5px] font-semibold text-[var(--ink)]">{user.city}</span>
+                <span className="max-w-[140px] truncate text-[12px] font-normal text-[var(--ink-subtle)]">
+                  {user.address.split(',')[0]}
+                </span>
+                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Change delivery address</TooltipContent>
+            </Tooltip>
+          </div>
 
-        {/* Right Utility Controls */}
-        <div className="flex shrink-0 items-center gap-1.5">
-          <LanguagePicker languages={languages} value={replyLang} onChange={handleLanguageChange} />
+          {/* Desktop Nav Links */}
+          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
+            {navItems.map((item) => {
+              const active =
+                route.page === item.id ||
+                (item.id === 'explore' && route.page === 'restaurant') ||
+                (item.id === 'orders' && route.page === 'order_detail');
+              return (
+                <Button
+                  key={item.id}
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={() => navigate(item.route)}
+                  className={`h-8 gap-1.5 px-3 text-[13px] font-medium ${
+                    active
+                      ? item.id === 'genie'
+                        ? 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft hover:text-primary'
+                        : 'bg-[var(--surface-subtle)] font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
+                      : 'text-[var(--ink-muted)] hover:bg-[var(--canvas)] hover:text-[var(--ink)]'
+                  }`}
+                >
+                  <span>{item.label}</span>
+                  {item.id === 'orders' && activeOrdersCount > 0 && (
+                    <span className="live-dot h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                  )}
+                </Button>
+              );
+            })}
+          </nav>
 
-          <button
-            type="button"
-            onClick={() => setShowMcpModal(true)}
-            aria-label="Open MCP config"
-            className="hidden h-8 items-center gap-1 rounded-lg px-2 text-[12px] font-medium text-[var(--ink-muted)] hover:bg-[var(--surface-subtle)] xl:inline-flex"
-          >
-            <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>MCP</span>
-          </button>
+          {/* Right Utility Controls */}
+          <div className="flex shrink-0 items-center gap-1.5">
+            <LanguagePicker languages={languages} value={replyLang} onChange={handleLanguageChange} />
 
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'checkout' })}
-            aria-label="Open cart and checkout"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2.5 text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-          >
-            <ShoppingBag className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-            <span className="font-mono-num">{cart?.item_count ?? 0}</span>
-          </button>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={() => setShowMcpModal(true)}
+                    aria-label="Open MCP config"
+                    className="hidden h-8 gap-1 px-2 text-[12px] font-medium text-[var(--ink-muted)] xl:inline-flex"
+                  />
+                }
+              >
+                <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>MCP</span>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">MCP endpoint &amp; bearer token</TooltipContent>
+            </Tooltip>
 
-          <button
-            type="button"
-            onClick={() => navigate({ page: 'profile' })}
-            aria-label="Open profile"
-            className="inline-flex h-8 items-center gap-1.5 rounded-lg border border-[var(--border)] bg-[var(--surface)] px-2 text-[12.5px] font-medium text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
-          >
-            {user.avatar_url ? (
-              <img src={user.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" referrerPolicy="no-referrer" />
-            ) : (
-              <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-            )}
-            <span className="hidden max-w-[72px] truncate sm:inline">{user.name.split(' ')[0]}</span>
-          </button>
-        </div>
-      </header>
+            <Tooltip>
+              <TooltipTrigger
+                render={
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="sm"
+                    onClick={() => navigate({ page: 'checkout' })}
+                    aria-label="Open cart and checkout"
+                    className="h-8 gap-1.5 px-2.5 text-[12.5px] font-medium"
+                  />
+                }
+              >
+                <ShoppingBag className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+                <Badge
+                  variant={cart && cart.item_count > 0 ? 'default' : 'secondary'}
+                  className="font-mono-num h-4.5 min-w-4.5 px-1 text-[10.5px] font-semibold"
+                >
+                  {cart?.item_count ?? 0}
+                </Badge>
+              </TooltipTrigger>
+              <TooltipContent side="bottom">Cart &amp; checkout</TooltipContent>
+            </Tooltip>
+
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              onClick={() => navigate({ page: 'profile' })}
+              aria-label="Open profile"
+              className="h-8 gap-1.5 px-2 text-[12.5px] font-medium"
+            >
+              {user.avatar_url ? (
+                <img src={user.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" referrerPolicy="no-referrer" />
+              ) : (
+                <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              )}
+              <span className="hidden max-w-[72px] truncate sm:inline">{user.name.split(' ')[0]}</span>
+            </Button>
+          </div>
+        </header>
 
       {/* Main Content */}
       <main className={isGenie ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1'}>
@@ -624,7 +667,7 @@ export default function App() {
               type="button"
               onClick={() => navigate(item.route)}
               className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium ${
-                active ? 'text-[var(--accent)]' : 'text-[var(--ink-muted)]'
+                active ? 'text-primary' : 'text-[var(--ink-muted)]'
               }`}
             >
               <Icon className="h-4.5 w-4.5" aria-hidden="true" />
@@ -680,6 +723,7 @@ export default function App() {
           navigate({ page: 'checkout' });
         }}
       />
-    </div>
+      </div>
+    </TooltipProvider>
   );
 }
