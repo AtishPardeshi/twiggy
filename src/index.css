@@ -1,7 +1,6 @@
 @import "tailwindcss";
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
-@import "@fontsource-variable/geist";
 
 @custom-variant dark (&:is(.dark *));
 
@@ -11,17 +10,25 @@
   --surface: #ffffff;
   --surface-subtle: #f2f2f4;
   --surface-hover: #ebebee;
-  --border: oklch(0.922 0 0);
+  --border: #e6e6ea;
   --border-strong: #d4d4dc;
 
   --ink: #18181b;
   --ink-muted: #52525b;
   --ink-subtle: #71717a;
 
-  /* Single brand accent (burnt terracotta-orange, Swiggy heritage, >=4.5:1 with white text) */
-  --accent: oklch(0.97 0 0);
-  --accent-hover: #be3b0a;
-  --accent-soft: #fff2ec;
+  /* Twiggy primary brand token (burnt terracotta-orange, Swiggy heritage) */
+  --primary: #d9460e;
+  --primary-foreground: #ffffff;
+  --primary-hover: #be3b0a;
+  --primary-soft: #fff2ec;
+
+  /* Legacy aliases kept temporarily until Phase 2–4 migrate existing var(--accent*) usages */
+  --brand: var(--primary);
+  --brand-hover: var(--primary-hover);
+  --brand-soft: var(--primary-soft);
+  --accent-hover: var(--primary-hover);
+  --accent-soft: var(--primary-soft);
 
   /* Quiet semantic colors (FSSAI veg/egg/non-veg & state) */
   --veg: #15803d;
@@ -30,22 +37,24 @@
   --amber-soft: #fef9ec;
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
+
+  /* shadcn/Base UI semantic surface tokens */
+  --background: #f7f7f8;
+  --foreground: #18181b;
+  --card: #ffffff;
+  --card-foreground: #18181b;
+  --popover: #ffffff;
+  --popover-foreground: #18181b;
+  --secondary: #f2f2f4;
+  --secondary-foreground: #18181b;
+  --muted: #f2f2f4;
+  --muted-foreground: #52525b;
+  /* Neutral hover/surface accent (shadcn convention) */
+  --accent: #f2f2f4;
+  --accent-foreground: #18181b;
+  --destructive: #b91c1c;
+  --input: #e6e6ea;
+  --ring: #d9460e;
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
@@ -53,13 +62,13 @@
   --chart-5: oklch(0.269 0 0);
   --radius: 0.625rem;
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
+  --sidebar-foreground: #18181b;
+  --sidebar-primary: #d9460e;
+  --sidebar-primary-foreground: #ffffff;
+  --sidebar-accent: #f2f2f4;
+  --sidebar-accent-foreground: #18181b;
+  --sidebar-border: #e6e6ea;
+  --sidebar-ring: #d9460e;
 }
 
 @layer base {
@@ -86,7 +95,7 @@
   }
 
   :where(a:any-link, button, input, select, textarea):focus-visible {
-    outline: 2px solid var(--accent);
+    outline: 2px solid var(--primary);
     outline-offset: 2px;
   }
 
@@ -221,7 +230,15 @@ dialog::backdrop {
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: 'Geist Variable', sans-serif;
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --color-primary-hover: var(--primary-hover);
+  --color-primary-soft: var(--primary-soft);
+  --color-veg: var(--veg);
+  --color-veg-soft: var(--veg-soft);
+  --color-amber: var(--amber);
+  --color-amber-soft: var(--amber-soft);
+  --color-danger: var(--danger);
+  --color-danger-soft: var(--danger-soft);
   --color-sidebar-ring: var(--sidebar-ring);
   --color-sidebar-border: var(--sidebar-border);
   --color-sidebar-accent-foreground: var(--sidebar-accent-foreground);
