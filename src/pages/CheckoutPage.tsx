@@ -12,6 +12,11 @@ import {
   Trash2,
   X,
 } from 'lucide-react';
+import { Badge } from '@/components/ui/badge';
+import { Button } from '@/components/ui/button';
+import { Card } from '@/components/ui/card';
+import { Input } from '@/components/ui/input';
+import { Separator } from '@/components/ui/separator';
 import { api } from '../api';
 import type { CartView, OrderPreview, OrderView, PaymentMethod, SavedAddress, UserProfile } from '../types';
 
@@ -142,13 +147,9 @@ export function CheckoutPage({
         <p className="mt-2 text-[14px] text-[var(--ink-muted)]">
           Browse restaurants or ask Genie to add something safe to your cart.
         </p>
-        <button
-          type="button"
-          onClick={onGoExplore}
-          className="mt-5 rounded-lg bg-[var(--accent)] px-5 py-2.5 text-[13.5px] font-semibold text-white hover:bg-[var(--accent-hover)]"
-        >
+        <Button type="button" size="lg" onClick={onGoExplore} className="mt-5 h-10 px-5 text-[13.5px] font-semibold">
           Explore restaurants
-        </button>
+        </Button>
       </div>
     );
   }
@@ -161,7 +162,7 @@ export function CheckoutPage({
       </p>
 
       {error && (
-        <div role="alert" className="mt-4 rounded-xl border border-[#f5c2be] bg-[var(--danger-soft)] px-4 py-3 text-[13px] text-[var(--danger)]">
+        <div role="alert" className="mt-4 rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
           {error}
         </div>
       )}
@@ -170,9 +171,9 @@ export function CheckoutPage({
         {/* Left Column */}
         <div className="space-y-5">
           {/* Delivery Address */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
             <div className="flex items-center gap-2">
-              <MapPin className="h-4.5 w-4.5 text-[var(--accent)]" aria-hidden="true" />
+              <MapPin className="h-4.5 w-4.5 text-primary" aria-hidden="true" />
               <h2 className="text-[16px] font-semibold text-[var(--ink)]">Delivery address</h2>
             </div>
 
@@ -185,7 +186,7 @@ export function CheckoutPage({
                     onClick={() => handleSelectAddress(addr.id)}
                     className={`rounded-xl border p-3.5 text-left transition-colors ${
                       addr.is_default
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        ? 'border-primary bg-primary-soft'
                         : 'border-[var(--border)] bg-[var(--canvas)] hover:border-[var(--border-strong)]'
                     }`}
                   >
@@ -199,23 +200,25 @@ export function CheckoutPage({
                 {user.address}
               </p>
             )}
-          </section>
+          </Card>
 
           {/* Items */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
             <div className="flex items-center justify-between">
               <h2 className="text-[16px] font-semibold text-[var(--ink)]">Order items ({cart.item_count})</h2>
-              <button
+              <Button
                 type="button"
+                variant="link"
+                size="xs"
                 onClick={async () => {
                   const res = await api.clearCart();
                   onCartChange(res.cart);
                 }}
-                className="inline-flex items-center gap-1 text-[12px] font-medium text-[var(--danger)] hover:underline"
+                className="h-auto gap-1 p-0 text-[12px] font-medium text-danger hover:text-danger"
               >
                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 Clear cart
-              </button>
+              </Button>
             </div>
 
             <ul className="mt-3 divide-y divide-[var(--border)]">
@@ -232,25 +235,29 @@ export function CheckoutPage({
                   </div>
                   <div className="flex items-center gap-3">
                     <div className="inline-flex h-8 items-center rounded-lg border border-[var(--border-strong)]">
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label={`Decrease ${item.name}`}
                         onClick={() => handleUpdateQty(item.dish_id, item.quantity - 1)}
-                        className="px-2 text-[var(--ink-muted)] hover:text-[var(--ink)]"
+                        className="h-full w-7 rounded-r-none text-[var(--ink-muted)] hover:bg-transparent hover:text-[var(--ink)]"
                       >
                         <Minus className="h-3 w-3" aria-hidden="true" />
-                      </button>
-                      <span className="font-mono-num min-w-[20px] text-center text-[12.5px] font-semibold text-[var(--veg)]">
+                      </Button>
+                      <span className="font-mono-num min-w-[20px] text-center text-[12.5px] font-semibold text-veg">
                         {item.quantity}
                       </span>
-                      <button
+                      <Button
                         type="button"
+                        variant="ghost"
+                        size="icon-xs"
                         aria-label={`Increase ${item.name}`}
                         onClick={() => handleUpdateQty(item.dish_id, item.quantity + 1)}
-                        className="px-2 text-[var(--veg)]"
+                        className="h-full w-7 rounded-l-none text-veg hover:bg-transparent hover:text-veg hover:opacity-80"
                       >
                         <Plus className="h-3 w-3" aria-hidden="true" />
-                      </button>
+                      </Button>
                     </div>
                     <span className="font-mono-num min-w-[56px] text-right text-[13.5px] font-semibold">
                       ₹{item.line_total}
@@ -264,25 +271,25 @@ export function CheckoutPage({
               <label htmlFor="order-note" className="mb-1 block text-[12px] font-medium text-[var(--ink-muted)]">
                 Delivery instructions (cannot override delivery address)
               </label>
-              <input
+              <Input
                 id="order-note"
                 type="text"
                 maxLength={200}
                 value={instructions}
                 onChange={(e) => setInstructions(e.target.value)}
                 placeholder="e.g. Leave at security gate, avoid ringing bell"
-                className="w-full rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-2 text-[13px]"
+                className="h-9 border-[var(--border-strong)] bg-[var(--canvas)] px-3 text-[13px]"
               />
             </div>
-          </section>
+          </Card>
 
           {/* Simulated Demo Payment */}
-          <section className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h2 className="text-[16px] font-semibold text-[var(--ink)]">Payment method</h2>
-              <span className="rounded-md bg-[var(--amber-soft)] px-2 py-0.5 text-[11px] font-medium text-[var(--amber)]">
+              <Badge variant="amber" className="rounded-md px-2 py-0.5 text-[11px] font-medium">
                 Simulated demo payment — no real charge
-              </span>
+              </Badge>
             </div>
 
             <div className="mt-3 grid gap-2.5 sm:grid-cols-3">
@@ -300,7 +307,7 @@ export function CheckoutPage({
                     onClick={() => setPaymentMethod(m.id)}
                     className={`flex flex-col items-start rounded-xl border p-3.5 text-left transition-colors ${
                       active
-                        ? 'border-[var(--accent)] bg-[var(--accent-soft)]'
+                        ? 'border-primary bg-primary-soft'
                         : 'border-[var(--border)] bg-[var(--canvas)] hover:border-[var(--border-strong)]'
                     }`}
                   >
@@ -311,50 +318,65 @@ export function CheckoutPage({
                 );
               })}
             </div>
-          </section>
+          </Card>
         </div>
 
         {/* Right Column: Promo + Bill Summary + 2-step confirmation */}
-        <aside className="space-y-4">
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+        <aside className="space-y-4 lg:sticky lg:top-20 lg:self-start">
+          <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
             <div className="flex items-center justify-between">
               <h2 className="text-[15px] font-semibold text-[var(--ink)]">Apply coupon</h2>
-              <button type="button" onClick={onGoOffers} className="text-[12px] font-medium text-[var(--accent)] hover:underline">
+              <Button
+                type="button"
+                variant="link"
+                size="xs"
+                onClick={onGoOffers}
+                className="h-auto p-0 text-[12px] font-medium"
+              >
                 View offers
-              </button>
+              </Button>
             </div>
 
             {cart.pricing.promo_code ? (
-              <div className="mt-3 flex items-center justify-between rounded-lg bg-[var(--veg-soft)] px-3 py-2 text-[12.5px] font-medium text-[var(--veg)]">
+              <div className="mt-3 flex items-center justify-between rounded-lg bg-veg-soft px-3 py-2 text-[12.5px] font-medium text-veg">
                 <span className="inline-flex items-center gap-1.5">
                   <Tag className="h-3.5 w-3.5" aria-hidden="true" />
                   {cart.pricing.promo_code} applied (−₹{cart.pricing.discount ?? 0})
                 </span>
-                <button type="button" onClick={handleRemovePromo} aria-label="Remove promo code">
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="icon-xs"
+                  onClick={handleRemovePromo}
+                  aria-label="Remove promo code"
+                  className="text-veg hover:bg-transparent hover:text-veg"
+                >
                   <X className="h-4 w-4" aria-hidden="true" />
-                </button>
+                </Button>
               </div>
             ) : (
               <form onSubmit={handleApplyPromo} className="mt-3 flex gap-2">
-                <input
+                <Input
                   type="text"
                   value={promoInput}
                   onChange={(e) => setPromoInput(e.target.value.toUpperCase())}
                   placeholder="TWIGGY50"
-                  className="font-mono-num min-w-0 flex-1 rounded-lg border border-[var(--border-strong)] bg-[var(--canvas)] px-3 py-2 text-[12.5px] uppercase"
+                  className="font-mono-num h-9 min-w-0 flex-1 border-[var(--border-strong)] bg-[var(--canvas)] px-3 text-[12.5px] uppercase"
                 />
-                <button
+                <Button
                   type="submit"
-                  className="rounded-lg border border-[var(--border-strong)] px-3.5 py-2 text-[12.5px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                  variant="outline"
+                  size="sm"
+                  className="h-9 border-[var(--border-strong)] px-3.5 text-[12.5px] font-semibold"
                 >
                   Apply
-                </button>
+                </Button>
               </form>
             )}
-            {promoError && <p className="mt-2 text-[11.5px] text-[var(--danger)]">{promoError}</p>}
-          </div>
+            {promoError && <p className="mt-2 text-[11.5px] text-danger">{promoError}</p>}
+          </Card>
 
-          <div className="rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5">
+          <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
             <h2 className="text-[15px] font-semibold text-[var(--ink)]">Bill summary</h2>
 
             <div className="mt-3 space-y-2 text-[13px] text-[var(--ink-muted)]">
@@ -363,7 +385,7 @@ export function CheckoutPage({
                 <span className="font-mono-num">₹{cart.pricing.subtotal}</span>
               </div>
               {(cart.pricing.discount ?? 0) > 0 && (
-                <div className="flex justify-between text-[var(--veg)]">
+                <div className="flex justify-between text-veg">
                   <span>Coupon discount</span>
                   <span className="font-mono-num">−₹{cart.pricing.discount}</span>
                 </div>
@@ -382,65 +404,71 @@ export function CheckoutPage({
                 <span>GST (5%)</span>
                 <span className="font-mono-num">₹{cart.pricing.gst}</span>
               </div>
-              <div className="flex justify-between border-t border-[var(--border)] pt-3 text-[15.5px] font-semibold text-[var(--ink)]">
+              <Separator className="my-2.5" />
+              <div className="flex justify-between text-[15.5px] font-semibold text-[var(--ink)]">
                 <span>Grand total</span>
                 <span className="font-mono-num">₹{cart.pricing.total}</span>
               </div>
             </div>
 
-            <div className="mt-4 flex flex-wrap gap-3 text-[11.5px] text-[var(--veg)]">
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+            <div className="mt-4 flex flex-wrap gap-2">
+              <Badge variant="veg" className="font-normal">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 {user.diet} verified
-              </span>
-              <span className="inline-flex items-center gap-1">
-                <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+              </Badge>
+              <Badge variant="veg" className="font-normal">
+                <ShieldCheck className="h-3 w-3" aria-hidden="true" />
                 Allergens clear
-              </span>
+              </Badge>
             </div>
 
             {cart.requires_high_value_reconfirm && (
-              <div className="mt-3 flex items-start gap-2 rounded-lg bg-[var(--amber-soft)] px-3 py-2 text-[12px] text-[var(--amber)]">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" aria-hidden="true" />
+              <Badge
+                variant="amber"
+                className="mt-3 h-auto w-full justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-[12px] font-normal"
+              >
+                <AlertTriangle className="h-4 w-4 shrink-0" aria-hidden="true" />
                 <span>
                   {highValueStep === 2
                     ? `Second confirmation: tap below to authorize simulated order of ₹${cart.pricing.total}.`
                     : 'Orders above ₹2,000 require two explicit confirmations.'}
                 </span>
-              </div>
+              </Badge>
             )}
 
             <div className="mt-4 space-y-2">
               {!preview ? (
-                <button
+                <Button
                   type="button"
+                  size="lg"
                   disabled={busy}
                   onClick={handlePreview}
-                  className="w-full rounded-lg bg-[var(--accent)] px-4 py-3 text-[14px] font-semibold text-white transition-colors hover:bg-[var(--accent-hover)]"
+                  className="h-11 w-full text-[14px] font-semibold"
                 >
                   {busy ? 'Validating cart…' : `Review & confirm · ₹${cart.pricing.total}`}
-                </button>
+                </Button>
               ) : (
                 <>
                   <p className="font-mono-num text-center text-[11px] text-[var(--ink-subtle)]">
                     Confirmation ID: {preview.confirmation_id.slice(0, 14)}… (valid 5 min)
                   </p>
-                  <button
+                  <Button
                     type="button"
+                    size="lg"
                     disabled={busy}
                     onClick={handlePlaceOrder}
-                    className="w-full rounded-lg bg-[var(--veg)] px-4 py-3 text-[14px] font-semibold text-white transition-opacity hover:opacity-95"
+                    className="h-11 w-full bg-veg text-[14px] font-semibold text-white hover:bg-veg/90"
                   >
                     {busy
                       ? 'Placing order…'
                       : preview.requires_high_value_reconfirm && highValueStep < 2
                         ? 'Confirm step 1 of 2'
                         : `Place simulated order · ₹${preview.pricing.total}`}
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
-          </div>
+          </Card>
         </aside>
       </div>
     </div>
