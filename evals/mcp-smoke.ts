@@ -247,6 +247,29 @@ async function main() {
       assert.ok(promoResp.cart.pricing.discount > 0);
     });
 
+    // 18. Group order share link (friend adds without auth, host imports with guardrails)
+    await check('Group orders allow unauth friend additions and safe host import', async () => {
+      const grpRes = await fetch(`${BASE_URL}/api/group`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userVeg.token}` },
+        body: JSON.stringify({ restaurant_id: 'R001' }),
+      }).then((r) => r.json()) as { group: { code: string } };
+      assert.ok(grpRes.group.code, 'group code created');
+
+      const addFriend = await fetch(`${BASE_URL}/api/group/${grpRes.group.code}/items`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ participant_name: 'Priya', dish_id: 'D0001', quantity: 1 }),
+      });
+      assert.equal(addFriend.status, 201);
+
+      const imported = await fetch(`${BASE_URL}/api/group/${grpRes.group.code}/import`, {
+        method: 'POST',
+        headers: { Authorization: `Bearer ${userVeg.token}` },
+      }).then((r) => r.json()) as { cart: { item_count: number } };
+      assert.ok(imported.cart.item_count >= 1);
+    });
+
     console.log(`\nAll ${passed}/${passed} MCP contract & adversarial checks PASSED.\n`);
   } finally {
     await cVeg.close();

@@ -6,6 +6,8 @@
 2. **Twiggy Remote MCP Server** (`/mcp`, Streamable HTTP + Bearer auth) — built with the official `@modelcontextprotocol/sdk` and Zod schemas, exposing all 8 required tools (plus 4 multi-turn/memory helpers) with **code-enforced guardrails**.
 3. **Genie Web App** (`React 19` + `Vite` + `Tailwind CSS v4`) — streaming SSE chat that **dogfoods the real `/mcp` endpoint**, collapsible tool-call trace, live cart & guardrail checklist, real-time SSE order tracker, profile/auth & MCP config dialogs, voice I/O, Hinglish support, preference memory, and shareable group orders (`/group/:code`).
 
+> See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, how the agent decides to ask vs. act, and our real Run 1 → Run 2 eval failure fix.
+
 ---
 
 ## Architecture

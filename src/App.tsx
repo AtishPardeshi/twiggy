@@ -508,6 +508,7 @@ export default function App() {
             onAddDish={handleAddDish}
             onUpdateQty={handleUpdateQty}
             onGoCheckout={() => navigate({ page: 'checkout' })}
+            onStartGroupOrder={() => setShowGroupModal(true)}
           />
         )}
         {route.page === 'offers' && (

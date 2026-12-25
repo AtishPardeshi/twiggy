@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Clock, MapPin, Minus, Plus, ShieldCheck, Star } from 'lucide-react';
+import { ArrowLeft, Clock, MapPin, Minus, Plus, ShieldCheck, Star, Users } from 'lucide-react';
 import { api } from '../api';
 import { getFoodImage } from '../foodImages';
 import type { CartView, DishView, RestaurantView } from '../types';
@@ -12,6 +12,7 @@ export function RestaurantPage({
   onAddDish,
   onUpdateQty,
   onGoCheckout,
+  onStartGroupOrder,
 }: {
   restaurantId: string;
   cart: CartView | null;
@@ -19,6 +20,7 @@ export function RestaurantPage({
   onAddDish: (dish: DishView) => void;
   onUpdateQty: (dishId: string, qty: number) => void;
   onGoCheckout: () => void;
+  onStartGroupOrder: () => void;
 }) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -145,14 +147,26 @@ export function RestaurantPage({
               </p>
             </div>
 
-            <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-2.5 text-center">
-              <div className="inline-flex items-center gap-1 rounded-md bg-[var(--veg)] px-2 py-0.5 font-mono-num text-[14px] font-semibold text-white">
-                {restaurant.rating.toFixed(1)}
-                <Star className="h-3.5 w-3.5 fill-white text-white" aria-hidden="true" />
+            <div className="flex flex-col items-end gap-2">
+              <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-2.5 text-center">
+                <div className="inline-flex items-center gap-1 rounded-md bg-[var(--veg)] px-2 py-0.5 font-mono-num text-[14px] font-semibold text-white">
+                  {restaurant.rating.toFixed(1)}
+                  <Star className="h-3.5 w-3.5 fill-white text-white" aria-hidden="true" />
+                </div>
+                <p className="mt-1 font-mono-num text-[11px] text-[var(--ink-subtle)]">
+                  {restaurant.review_count ?? 120} reviews
+                </p>
               </div>
-              <p className="mt-1 font-mono-num text-[11px] text-[var(--ink-subtle)]">
-                {restaurant.review_count ?? 120} reviews
-              </p>
+              {restaurant.is_open && (
+                <button
+                  type="button"
+                  onClick={onStartGroupOrder}
+                  className="inline-flex items-center gap-1.5 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-1.5 text-[12px] font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]"
+                >
+                  <Users className="h-3.5 w-3.5 text-[var(--accent)]" aria-hidden="true" />
+                  <span>Start group order</span>
+                </button>
+              )}
             </div>
           </div>
 

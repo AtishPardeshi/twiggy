@@ -1,8 +1,8 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, Search, Sparkles } from 'lucide-react';
+import { ArrowRight, CloudSun, Search, Sparkles } from 'lucide-react';
 import { api } from '../api';
 import { CATEGORY_ITEMS } from '../foodImages';
-import type { RestaurantView, UserProfile } from '../types';
+import type { RestaurantView, SuggestionsResponse, UserProfile } from '../types';
 import { RestaurantMiniCard } from '../components/Cards';
 
 const HERO_SUGGESTIONS = [
@@ -49,13 +49,18 @@ export function HomePage({
     budget_friendly: RestaurantView[];
     recommended: RestaurantView[];
   } | null>(null);
+  const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const data = await api.getFeaturedRestaurants();
+      const [data, sug] = await Promise.all([
+        api.getFeaturedRestaurants(),
+        api.getSuggestions(),
+      ]);
       setSections(data);
+      setSuggestions(sug);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load restaurants.');
     } finally {
@@ -80,10 +85,18 @@ export function HomePage({
       <section className="overflow-hidden rounded-2xl border border-[var(--border)] bg-[var(--surface)]">
         <div className="grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:p-10">
           <div>
-            <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent)]">
-              <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Delivering in {user.city}</span>
-            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-[var(--accent)]">
+                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <span>Delivering in {user.city}</span>
+              </p>
+              {suggestions && (
+                <span className="inline-flex items-center gap-1.5 rounded-full border border-[var(--border)] bg-[var(--canvas)] px-2.5 py-0.5 text-[11.5px] font-medium text-[var(--ink-muted)]">
+                  <CloudSun className="h-3.5 w-3.5 text-[var(--amber)]" aria-hidden="true" />
+                  <span>{suggestions.meal_slot} · {suggestions.weather_mood}</span>
+                </span>
+              )}
+            </div>
             <h1 className="mt-2 text-[32px] font-semibold leading-[1.12] tracking-tight text-[var(--ink)] sm:text-[42px]">
               Good food. Great mood. Delivered.
             </h1>
