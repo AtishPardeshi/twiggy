@@ -390,7 +390,7 @@ export default function App() {
 
   return (
     <TooltipProvider delay={250}>
-      <div className={`flex flex-col bg-[var(--canvas)] text-[var(--ink)] ${isGenie ? 'h-dvh overflow-hidden' : 'min-h-screen pb-16 lg:pb-0'}`}>
+      <div className={`flex flex-col bg-[var(--canvas)] text-[var(--ink)] ${isGenie ? 'h-dvh overflow-hidden pb-14 lg:pb-0' : 'min-h-screen pb-16 lg:pb-0'}`}>
         {/* Primary Top Navigation */}
         <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
           <div className="flex min-w-0 items-center gap-3">
