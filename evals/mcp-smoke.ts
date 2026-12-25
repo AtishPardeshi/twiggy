@@ -270,6 +270,57 @@ async function main() {
       assert.ok(imported.cart.item_count >= 1);
     });
 
+    // 19. Sticky-state chat regression (awaiting_confirmation + view_cart / off-topic / add / clear)
+    await check('Sticky-state chat routing preserves cart and avoids view_cart hijack', async () => {
+      const rtUser = await createEvalToken({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 500 });
+      const sendChat = async (message: string) =>
+        (await fetch(`${BASE_URL}/api/chat`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Accept: 'application/json',
+            Authorization: `Bearer ${rtUser.token}`,
+          },
+          body: JSON.stringify({ message, language: 'en' }),
+        }).then((r) => r.json())) as {
+          reply: string;
+          cart_total: number;
+          awaiting_confirmation: boolean;
+          tool_calls: Array<{ tool: string }>;
+        };
+
+      // Step 1: Add a valid veg item so awaiting_confirmation becomes true
+      const step1 = await sendChat('spicy veg under 300');
+      assert.equal(step1.awaiting_confirmation, true, 'expected awaiting_confirmation=true after preview');
+      assert.ok(step1.cart_total > 0, 'expected non-zero cart total');
+      const savedTotal = step1.cart_total;
+
+      // Step 2: "what is in my cart" -> must call view_cart and keep exact same total
+      const step2 = await sendChat('what is in my cart');
+      assert.ok(step2.tool_calls.some((t) => t.tool === 'view_cart'), 'expected view_cart tool call');
+      assert.ok(!step2.tool_calls.some((t) => t.tool === 'add_to_cart'), 'must not call add_to_cart');
+      assert.equal(step2.cart_total, savedTotal, 'cart total must remain unchanged on view_cart');
+
+      // Step 3: "tell me a joke about space" -> off-topic reply and cart untouched
+      const step3 = await sendChat('tell me a joke about space');
+      assert.match(step3.reply, /didn't catch a food request/i, 'expected off-topic reply');
+      assert.equal(step3.tool_calls.length, 0, 'off-topic message must not invoke MCP add/search tools');
+      const cartAfterJoke = (await fetch(`${BASE_URL}/api/cart`, {
+        headers: { Authorization: `Bearer ${rtUser.token}` },
+      }).then((r) => r.json())) as { cart: { pricing: { total: number } } };
+      assert.equal(cartAfterJoke.cart.pricing.total, savedTotal, 'cart total must remain unchanged after off-topic');
+
+      // Step 4: "add dosa to my cart" -> must NOT be hijacked by view_cart
+      const step4 = await sendChat('add dosa to my cart');
+      assert.ok(!step4.tool_calls.some((t) => t.tool === 'view_cart'), '"add dosa to my cart" must not trigger view_cart');
+      assert.ok(step4.tool_calls.some((t) => t.tool === 'search_restaurants' || t.tool === 'add_to_cart'), 'expected food search/add flow');
+
+      // Step 5: "clear my cart" -> must call clear_cart and empty the cart
+      const step5 = await sendChat('clear my cart');
+      assert.ok(step5.tool_calls.some((t) => t.tool === 'clear_cart'), '"clear my cart" must call clear_cart');
+      assert.equal(step5.cart_total, 0, 'cart should be empty after clear_cart');
+    });
+
     console.log(`\nAll ${passed}/${passed} MCP contract & adversarial checks PASSED.\n`);
   } finally {
     await cVeg.close();

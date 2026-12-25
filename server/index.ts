@@ -75,6 +75,15 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = path.dirname(__filename);
 const PROJECT_ROOT = path.resolve(__dirname, '..');
 
+// Load .env if present (ENOENT-safe; never overwrites explicitly exported env vars)
+try {
+  process.loadEnvFile(path.join(PROJECT_ROOT, '.env'));
+} catch (err) {
+  if ((err as NodeJS.ErrnoException)?.code !== 'ENOENT') {
+    throw err;
+  }
+}
+
 const app = express();
 app.use(cors());
 app.use(express.json({ limit: '1mb' }));

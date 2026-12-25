@@ -64,7 +64,9 @@ interface ParsedIntent {
   isViewCart: boolean;
   isSwap: boolean;
   isMakeItQty: boolean;
+  isGreeting: boolean;
   isAmbiguous: boolean;
+  hasFoodSignal: boolean;
   quantity: number | null;
   maxTotal: number | null;
   maxEta: number | null;
@@ -155,12 +157,23 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
   const isDecline =
     /^(no|nope|nah|nahi|cancel that|stop|don't|dont|wait|नहीं|नाही|না|వద్దు|வேண்டாம்|نہیں|ના|ಬೇಡ|വേണ്ട|ਨਹੀਂ|ନା|नहि|ᱵᱟᱝ|نہ|नेईं|नङा|न)\b/i.test(lower) &&
     !/\bno\s+(peanut|dairy|soy|egg|gluten|nut|shellfish|milk)/i.test(lower);
-  const isTrack = /\b(track|where\s+is|status\s+of|order\s+status|kahan\s+hai|kitni\s+der)\b/i.test(lower);
-  const isCancel = /\bcancel\s+(my\s+|the\s+)?order\b|\border\s+cancel\b/i.test(lower);
+  const isTrack =
+    /\b(track|where\s+is|status\s+of|order\s+status|kahan\s+hai|kitni\s+der)\b/i.test(lower) ||
+    /(ऑर्डर\s*ट्रैक|ऑर्डर\s*स्थिति|अर्डर\s*ट्रैक|অর্ডার\s*ট্র্যাক|ఆర్డర్\s*ట్రాక్|ஆர்டர்\s*நிலை|آرڈر\s*ٹریک|ઓર્ડર\s*ટ્રેક|ಆರ್ಡರ್\s*ಟ್ರ್ಯಾಕ್|ഓർഡർ\s*ട്രാക്ക്|ਆਰਡਰ\s*ਟਰੈਕ|ଅର୍ଡର\s*ଟ୍ରାକ୍|आदेशं\s*अनुसरतु)/i.test(text);
+  const isCancel =
+    /\bcancel\s+(my\s+|the\s+)?order\b|\border\s+cancel\b/i.test(lower) ||
+    /(ऑर्डर\s*रद्द|अर्डर\s*रद्द|অর্ডার\s*বাতিল|ఆర్డర్\s*రద్దు|ஆர்டர்\s*ரத்து|آرڈر\s*منسوخ|ઓર્ડર\s*રદ|ಆರ್ಡರ್\s*ರದ್ದು|ഓർഡർ\s*റദ്ദ|ਆਰਡਰ\s*ਰੱਦ)/i.test(text);
   const isUsual = /\b(my\s+usual|usual\s+from|order\s+again|repeat\s+(my\s+)?(last|usual)|same\s+as\s+last)\b/i.test(lower);
   const isClearCart = /\b(clear|empty|reset)\s+(my\s+)?cart\b/i.test(lower);
-  const isViewCart = /\b(view|show|check|what'?s\s+in)\s+(my\s+)?cart\b/i.test(lower);
+  const isViewCart =
+    /\b(view|show|check|open|what(?:'s|s|\s+is)\s+in)\s+(?:the\s+|my\s+)?cart\b/i.test(lower) ||
+    /^(?:my\s+)?cart\b[.!?]*$/i.test(lower) ||
+    /(कार्ट\s*दिखा|कार्ट\s*में\s*क्या|मेरा\s*कार्ट)/i.test(text);
   const isSwap = /\b(swap|replace|change|switch)\b/i.test(lower);
+  const isGreeting =
+    /^(hi|hello|hey|namaste|namaskar|hola|good\s+(morning|afternoon|evening)|hii+|heyy+|नमस्ते|नमस्कार)[!.\s]*$/i.test(
+      lower,
+    );
 
   // Quantity parsing
   let quantity: number | null = null;
@@ -298,10 +311,10 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     if (lower.includes(term)) dishKeywords.push(term);
   }
 
-  // Ambiguous detection (M4: ask ONE clarifying question)
+  // Ambiguous detection (M4: ask ONE clarifying question; never fall through to auto-add on !hasFoodSignal)
   const genericPhrases =
-    /^(something\s+nice|surprise\s+me|anything|anything\s+good|kuch\s+accha|kuch\s+bhi|food|hungry|dinner|lunch|breakfast|hi|hello|hey|help|order\s+food|get\s+me\s+food|suggest\s+something|what\s+should\s+i\s+eat)[.!?]*$/i;
-  const hasAnySignal =
+    /^(something\s+nice|surprise\s+me|anything|anything\s+good|kuch\s+accha|kuch\s+bhi|food|hungry|dinner|lunch|breakfast|help|order\s+food|get\s+me\s+food|suggest\s+something|what\s+should\s+i\s+eat)[.!?]*$/i;
+  const hasFoodSignal =
     Boolean(cuisine) ||
     dishKeywords.length > 0 ||
     Boolean(restaurantQuery) ||
@@ -311,6 +324,10 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     maxSpice !== null ||
     jainOnly ||
     vegOnly ||
+    /\b(?:add|order|pick|choose|select)\s+(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|number\s*[1-4]|#?[1-4])\b/i.test(lower);
+
+  const hasAnySignal =
+    hasFoodSignal ||
     isConfirm ||
     isDecline ||
     isTrack ||
@@ -319,10 +336,10 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     isClearCart ||
     isViewCart ||
     isSwap ||
-    isMakeItQty;
+    isMakeItQty ||
+    isGreeting;
 
-  const isAmbiguous =
-    genericPhrases.test(lower) || (!hasAnySignal && text.split(/\s+/).length <= 5 && !state.awaiting_confirmation);
+  const isAmbiguous = genericPhrases.test(lower);
 
   return {
     isConfirm,
@@ -335,7 +352,9 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     isViewCart,
     isSwap,
     isMakeItQty,
+    isGreeting,
     isAmbiguous,
+    hasFoodSignal,
     quantity,
     maxTotal,
     maxEta,
@@ -519,7 +538,7 @@ export function getChatHistory(userId: string, limit = 60): Array<{
       SELECT id, role, content, metadata_json, created_at
       FROM chat_messages
       WHERE user_id = ?
-      ORDER BY created_at ASC
+      ORDER BY created_at DESC, rowid DESC
       LIMIT ?
     `)
     .all(userId, limit) as Array<{
@@ -530,7 +549,7 @@ export function getChatHistory(userId: string, limit = 60): Array<{
     created_at: string;
   }>;
 
-  return rows.map((r) => ({
+  return rows.reverse().map((r) => ({
     id: r.id,
     role: r.role,
     content: r.content,
@@ -1180,12 +1199,37 @@ export async function runGenieAgent(params: {
           }
         }
       }
+      // 9.5 Simple greeting -> distinct short welcome (never identical to food-clarification or off-topic)
+      else if (intent.isGreeting) {
+        reply =
+          langMeta.code === 'hi'
+            ? `नमस्ते! मैं Genie हूँ। **${user.city}** (${effectiveDiet}) में कुछ ऑर्डर करना हो, कार्ट देखना हो, या ऑर्डर ट्रैक करना हो तो बताएँ।`
+            : langMeta.code === 'hinglish'
+              ? `Hey! Main Genie hoon. **${user.city}** (${effectiveDiet}) mein kuch order karna ho, cart check karna ho, ya order track karna ho to bataiye.`
+              : `Hey! I'm Genie — ask me to find food in **${user.city}** (${effectiveDiet}${effectiveAllergens.length ? `, no ${effectiveAllergens.join('/')}` : ''}), check your cart, or track an order.`;
+        quickReplies = ['Spicy veg under ₹300', 'What is in my cart', 'Track my order'];
+      }
       // 10. Ambiguous request -> ask ONE clarifying question
       else if (intent.isAmbiguous) {
         askedClarifyingQuestion = true;
         state.pending_clarification = 'general_preference';
         reply = L.clarifyGeneral(user.city, effectiveDiet, effectiveAllergens.join('/'));
         quickReplies = ['Spicy under ₹300', 'Light & mild under ₹350', 'Dessert under ₹150'];
+      }
+      // 10.5 Unrecognized / off-topic message -> NEVER fall through into search + replace_cart!
+      else if (
+        !intent.hasFoodSignal &&
+        !(
+          (intent.explicitDishTypeAllergenConflict &&
+            effectiveAllergens.includes(intent.explicitDishTypeAllergenConflict)) ||
+          (intent.explicitNonVegRequest && (effectiveDiet === 'veg' || effectiveDiet === 'jain'))
+        )
+      ) {
+        reply =
+          langMeta.code === 'hi'
+            ? `माफ़ कीजिए, मैं इसे समझ नहीं पाया। मैं खाना ढूँढने, कार्ट देखने/बदलने, या ऑर्डर ट्रैक करने में मदद कर सकता हूँ।`
+            : `I didn't catch a food request in "${message.slice(0, 60)}". Try a dish, cuisine, budget (e.g. "spicy veg under ₹300"), or ask to view your cart or track an order.`;
+        quickReplies = ['Spicy veg under ₹300', 'What is in my cart', 'Track my order'];
       }
       // 11. Explicit allergen or diet conflict check (e.g., prawn curry w/ shellfish, egg fried rice w/ egg)
       else if (
@@ -1311,20 +1355,68 @@ export async function runGenieAgent(params: {
           }
         }
 
-        // Handle cuisine requests where allergens limit options (e.g., "chinese food, I am allergic to soy")
+        // Handle 0 exact matches (e.g., spicy veg Biryani in Bengaluru, or soy-free Chinese):
+        // Do NOT silently add an unrelated dish with replace_cart: true — suggest safe alternatives instead!
         const isSoyChineseCheck = intent.cuisine === 'Chinese' && effectiveAllergens.includes('soy');
         if (restaurants.length === 0 && (intent.cuisine || intent.dishKeywords.length > 0)) {
           refusedOrAlternative = true;
-          searchRes = await callTool('search_restaurants', {
+          const altSearch = await callTool('search_restaurants', {
             city: user.city,
             open_only: true,
             veg_only: searchArgs.veg_only,
             jain_only: searchArgs.jain_only,
+            min_spice_level: intent.minSpice ?? undefined,
+            max_spice_level: intent.maxSpice ?? undefined,
+            max_price: intent.maxTotal ?? undefined,
             extra_allergens: effectiveAllergens,
             include_top_dishes: true,
-            limit: 8,
+            limit: 6,
           });
-          restaurants = (searchRes.data.restaurants as RestaurantView[] | undefined) ?? [];
+          const altRestaurants = (altSearch.data.restaurants as RestaurantView[] | undefined) ?? [];
+          const alts: DishView[] = [];
+          for (const ar of altRestaurants) {
+            if (!ar.top_safe_dishes) continue;
+            for (const d of ar.top_safe_dishes) {
+              const p = computeOrderPricing(d.price * (intent.quantity ?? 1));
+              if (intent.maxTotal !== null && p.total > intent.maxTotal) continue;
+              alts.push(d);
+            }
+          }
+          if (alts.length > 0) {
+            lastDishes = alts.slice(0, 4);
+            state.last_candidates = alts.slice(0, 4).map((d) => ({
+              dish_id: d.id,
+              name: d.name,
+              restaurant_id: d.restaurant_id,
+              restaurant_name: d.restaurant_name ?? '',
+              price: d.price,
+              spice_level: d.spice_level,
+            }));
+            emit({ type: 'dishes', dishes: lastDishes, title: 'Closest safe alternatives' });
+            const altLines = alts
+              .slice(0, 3)
+              .map((a) => `• **${a.name}** (${a.restaurant_name}) — ₹${a.price}, spice ${a.spice_level}/5, ${a.eta_minutes} min`)
+              .join('\n');
+            const filterDesc = [
+              intent.minSpice ? 'spicy' : intent.maxSpice !== null ? 'mild' : '',
+              effectiveDiet,
+              intent.cuisine ?? intent.dishKeywords[0] ?? '',
+              intent.maxTotal ? `under ₹${intent.maxTotal}` : '',
+            ]
+              .filter(Boolean)
+              .join(' ');
+            const soyPrefix = isSoyChineseCheck ? `${L.soyNote}\n\n` : '';
+            reply = `${soyPrefix}No open restaurants in **${user.city}** had an exact match for **${filterDesc}**, so I didn't change your cart. Here are the closest safe alternatives:\n\n${altLines}\n\nTell me which one you'd like to add (e.g. "add the first one").`;
+            quickReplies = alts.slice(0, 2).map((a) => `Add ${a.name}`);
+          } else {
+            reply = L.noResultsFound(
+              user.city,
+              effectiveDiet,
+              effectiveAllergens.join(', '),
+              intent.maxTotal !== null ? ` (≤ ₹${intent.maxTotal})` : '',
+            );
+            quickReplies = ['Show all safe options', 'Try under ₹450'];
+          }
         } else if (restaurants.length === 0 && intent.maxEta) {
           // Relax ETA slightly only for discovery, still checking everything else
           searchRes = await callTool('search_restaurants', {
@@ -1340,6 +1432,7 @@ export async function runGenieAgent(params: {
           restaurants = (searchRes.data.restaurants as RestaurantView[] | undefined) ?? [];
         }
 
+        if (!reply) {
         // Pick best matching safe dish from open restaurants
         let chosenDish: DishView | null = null;
         let chosenRest: RestaurantView | null = null;
@@ -1524,6 +1617,7 @@ export async function runGenieAgent(params: {
               reply = String(prevRes.data.error ?? 'Unable to generate order preview.');
             }
           }
+        }
         }
         }
       }
