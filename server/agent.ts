@@ -51,6 +51,11 @@ export interface AgentRunResult {
   cart_total: number;
   latency_ms: number;
   quick_replies: string[];
+  token_usage?: {
+    prompt_tokens: number;
+    completion_tokens: number;
+    total_tokens: number;
+  };
 }
 
 interface ParsedIntent {
@@ -62,6 +67,9 @@ interface ParsedIntent {
   isUsual: boolean;
   isClearCart: boolean;
   isViewCart: boolean;
+  isBrowseMenu: boolean;
+  priceLookupQuery: string | null;
+  isSavoryOrHealthy: boolean;
   isSwap: boolean;
   isMakeItQty: boolean;
   isGreeting: boolean;
@@ -169,6 +177,13 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     /\b(view|show|check|open|what(?:'s|s|\s+is)\s+in)\s+(?:the\s+|my\s+)?cart\b/i.test(lower) ||
     /^(?:my\s+)?cart\b[.!?]*$/i.test(lower) ||
     /(कार्ट\s*दिखा|कार्ट\s*में\s*क्या|मेरा\s*कार्ट)/i.test(text);
+  const isBrowseMenu =
+    /^(?:please\s+)?(?:show|view|see|open|browse|list|get)?\s*(?:the\s+|your\s+|full\s+)?menus?[.!?]*$/i.test(lower) ||
+    /^(?:मेनू|मेनू\s*दिखाओ|मेनू\s*दिखाएँ)[.!?]*$/i.test(text);
+  const priceMatch =
+    lower.match(/^(?:what(?:'s|s|\s+is)\s+(?:the\s+)?)?(?:cost|price|rate)\s+(?:of|for)\s+(.+?)(?:\s+please)?[.!?]*$/i) ||
+    lower.match(/^how\s+much\s+(?:is|are|does|for)\s+(?:a\s+|an\s+|the\s+)?(.+?)(?:\s+cost)?(?:\s+please)?[.!?]*$/i);
+  const priceLookupQuery = priceMatch ? priceMatch[1].replace(/\b(in\s+[a-z]+|please)\b/gi, '').trim() || null : null;
   const isSwap = /\b(swap|replace|change|switch)\b/i.test(lower);
   const isGreeting =
     /^(hi|hello|hey|namaste|namaskar|hola|good\s+(morning|afternoon|evening)|hii+|heyy+|नमस्ते|नमस्कार)[!.\s]*$/i.test(
@@ -314,10 +329,17 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
   // Ambiguous detection (M4: ask ONE clarifying question; never fall through to auto-add on !hasFoodSignal)
   const genericPhrases =
     /^(something\s+nice|surprise\s+me|anything|anything\s+good|kuch\s+accha|kuch\s+bhi|food|hungry|dinner|lunch|breakfast|help|order\s+food|get\s+me\s+food|suggest\s+something|what\s+should\s+i\s+eat)[.!?]*$/i;
+  const isSavoryOrHealthy =
+    cuisine !== 'Desserts' &&
+    (cuisine === 'Healthy' ||
+      /\b(cold|warm|soup|light|savory|savoury|healthy|comfort|fever|flu|cough|sick|unwell)\b/i.test(lower));
+
   const hasFoodSignal =
     Boolean(cuisine) ||
     dishKeywords.length > 0 ||
     Boolean(restaurantQuery) ||
+    isBrowseMenu ||
+    Boolean(priceLookupQuery) ||
     maxTotal !== null ||
     maxEta !== null ||
     minSpice !== null ||
@@ -335,6 +357,8 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     isUsual ||
     isClearCart ||
     isViewCart ||
+    isBrowseMenu ||
+    Boolean(priceLookupQuery) ||
     isSwap ||
     isMakeItQty ||
     isGreeting;
@@ -350,6 +374,9 @@ function parseIntent(rawText: string, state: ChatState): ParsedIntent {
     isUsual,
     isClearCart,
     isViewCart,
+    isBrowseMenu,
+    priceLookupQuery,
+    isSavoryOrHealthy,
     isSwap,
     isMakeItQty,
     isGreeting,
@@ -578,6 +605,20 @@ async function streamText(reply: string, emit: (e: AgentEvent) => void): Promise
   }
 }
 
+const MUTATING_TOOLS = new Set([
+  'add_to_cart',
+  'update_cart_item',
+  'remove_from_cart',
+  'clear_cart',
+  'place_order',
+  'cancel_order',
+  'set_address',
+  'update_address',
+  'create_group_order',
+  'add_group_item',
+  'import_group_order',
+]);
+
 async function tryLiveLlmTurn(params: {
   client: Client;
   user: UserProfile;
@@ -586,8 +627,21 @@ async function tryLiveLlmTurn(params: {
   state: ChatState;
   callTool: (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; data: Record<string, unknown> }>;
   providerInfo: { provider: string; model: string };
-}): Promise<{ reply: string; costUsd: number } | null> {
-  const { client, user, userMessage, language, state, callTool, providerInfo } = params;
+  onStatus?: (status: { rateLimited: boolean }) => void;
+}): Promise<{
+  reply: string;
+  costUsd: number;
+  usage: { prompt_tokens: number; completion_tokens: number; total_tokens: number };
+} | null> {
+  const { client, user, userMessage, language, state, callTool, providerInfo, onStatus } = params;
+
+  const recentHistory = getChatHistory(user.id, 8)
+    .filter((m, idx, arr) => !(idx === arr.length - 1 && m.role === 'user' && m.content === userMessage))
+    .slice(-6)
+    .map((m) => ({
+      role: m.role,
+      content: m.content.slice(0, 260),
+    }));
 
   const isOpenAICompat =
     providerInfo.provider === 'openai' ||
@@ -600,21 +654,14 @@ async function tryLiveLlmTurn(params: {
     if (!apiKey) return null;
     try {
       const mcpTools = await client.listTools();
-      const functionDeclarations = mcpTools.tools.map((t) => ({
-        name: t.name,
-        description: t.description ?? t.title ?? t.name,
-        parameters: {
-          type: 'OBJECT',
-          properties: Object.fromEntries(
-            Object.entries((t.inputSchema as { properties?: Record<string, unknown> }).properties ?? {}).map(
-              ([k, v]) => [k, sanitizeGeminiSchema(v)],
-            ),
-          ),
-        },
-      }));
+      const functionDeclarations = mcpTools.tools.map((t) => compactToolForGemini(t));
 
       const systemText = buildSystemPrompt(user, state, language);
       const contents: Array<Record<string, unknown>> = [
+        ...recentHistory.map((m) => ({
+          role: m.role === 'assistant' ? 'model' : 'user',
+          parts: [{ text: m.content }],
+        })),
         { role: 'user', parts: [{ text: userMessage }] },
       ];
 
@@ -634,7 +681,11 @@ async function tryLiveLlmTurn(params: {
             }),
           },
         );
-        if (!resp.ok) return null;
+        if (!resp.ok) {
+          if (resp.status === 429) onStatus?.({ rateLimited: true });
+          await logLlmHttpError('gemini', providerInfo.model, resp, apiKey);
+          return null;
+        }
         const json = (await resp.json()) as {
           usageMetadata?: { promptTokenCount?: number; candidatesTokenCount?: number };
           candidates?: Array<{
@@ -655,19 +706,25 @@ async function tryLiveLlmTurn(params: {
           const text = parts.map((p) => p.text ?? '').join('').trim();
           if (!text) return null;
           const costUsd = (totalIn * 0.1 + totalOut * 0.4) / 1_000_000;
-          return { reply: text, costUsd };
+          console.log(`[agent] gemini/${providerInfo.model} ok tokens=${totalIn}+${totalOut}=${totalIn + totalOut}`);
+          return {
+            reply: text,
+            costUsd,
+            usage: { prompt_tokens: totalIn, completion_tokens: totalOut, total_tokens: totalIn + totalOut },
+          };
         }
         contents.push({ role: 'model', parts });
         const fnResponses: Array<Record<string, unknown>> = [];
         for (const fc of fnCalls) {
           const name = fc.functionCall!.name;
-          const args = fc.functionCall!.args ?? {};
+          const args = clampLiveToolArgs(name, fc.functionCall!.args ?? {});
           const res = await callTool(name, args);
+          const compact = compactToolResultForLlm(name, res.data, userMessage);
           fnResponses.push({
             functionResponse: {
               name,
               response: {
-                result: wrapUntrustedRestaurantData(name, JSON.stringify(res.data)),
+                result: wrapUntrustedRestaurantData(name, compact),
               },
             },
           });
@@ -675,7 +732,8 @@ async function tryLiveLlmTurn(params: {
         contents.push({ role: 'user', parts: fnResponses });
       }
       return null;
-    } catch {
+    } catch (err) {
+      logLlmException('gemini', providerInfo.model, err, apiKey);
       return null;
     }
   }
@@ -699,17 +757,11 @@ async function tryLiveLlmTurn(params: {
 
   try {
     const mcpTools = await client.listTools();
-    const tools = mcpTools.tools.map((t) => ({
-      type: 'function',
-      function: {
-        name: t.name,
-        description: t.description ?? t.title ?? t.name,
-        parameters: t.inputSchema ?? { type: 'object', properties: {} },
-      },
-    }));
+    const tools = mcpTools.tools.map((t) => compactToolForOpenAi(t));
 
     const messages: Array<Record<string, unknown>> = [
       { role: 'system', content: buildSystemPrompt(user, state, language) },
+      ...recentHistory,
       { role: 'user', content: userMessage },
     ];
 
@@ -729,7 +781,11 @@ async function tryLiveLlmTurn(params: {
           temperature: 0.2,
         }),
       });
-      if (!resp.ok) return null;
+      if (!resp.ok) {
+        if (resp.status === 429) onStatus?.({ rateLimited: true });
+        await logLlmHttpError(providerInfo.provider, providerInfo.model, resp, apiKey);
+        return null;
+      }
       const json = (await resp.json()) as {
         usage?: { prompt_tokens?: number; completion_tokens?: number };
         choices?: Array<{
@@ -752,7 +808,12 @@ async function tryLiveLlmTurn(params: {
         const text = (msg.content ?? '').trim();
         if (!text) return null;
         const costUsd = (totalIn * 0.15 + totalOut * 0.6) / 1_000_000;
-        return { reply: text, costUsd };
+        console.log(`[agent] ${providerInfo.provider}/${providerInfo.model} ok tokens=${totalIn}+${totalOut}=${totalIn + totalOut}`);
+        return {
+          reply: text,
+          costUsd,
+          usage: { prompt_tokens: totalIn, completion_tokens: totalOut, total_tokens: totalIn + totalOut },
+        };
       }
 
       messages.push({
@@ -768,28 +829,292 @@ async function tryLiveLlmTurn(params: {
         } catch {
           parsedArgs = {};
         }
-        const res = await callTool(tc.function.name, parsedArgs);
+        const safeArgs = clampLiveToolArgs(tc.function.name, parsedArgs);
+        const res = await callTool(tc.function.name, safeArgs);
+        const compact = compactToolResultForLlm(tc.function.name, res.data, userMessage);
         messages.push({
           role: 'tool',
           tool_call_id: tc.id,
-          content: wrapUntrustedRestaurantData(tc.function.name, JSON.stringify(res.data)),
+          content: wrapUntrustedRestaurantData(tc.function.name, compact),
         });
       }
     }
     return null;
-  } catch {
+  } catch (err) {
+    logLlmException(providerInfo.provider, providerInfo.model, err, apiKey);
     return null;
   }
 }
 
-function sanitizeGeminiSchema(schema: unknown): Record<string, unknown> {
-  if (!schema || typeof schema !== 'object') return { type: 'STRING' };
-  const s = schema as Record<string, unknown>;
-  const t = typeof s.type === 'string' ? s.type.toUpperCase() : 'STRING';
-  const out: Record<string, unknown> = { type: t };
-  if (typeof s.description === 'string') out.description = s.description;
-  if (t === 'ARRAY' && s.items) out.items = sanitizeGeminiSchema(s.items);
+function compactSchemaProp(prop: unknown, uppercaseType = false): Record<string, unknown> {
+  if (!prop || typeof prop !== 'object') return { type: uppercaseType ? 'STRING' : 'string' };
+  const s = prop as Record<string, unknown>;
+  const rawType = typeof s.type === 'string' ? s.type.toLowerCase() : 'string';
+  const out: Record<string, unknown> = { type: uppercaseType ? rawType.toUpperCase() : rawType };
+  if (typeof s.description === 'string' && s.description.trim()) {
+    out.description = s.description.trim().slice(0, 72);
+  }
+  if (Array.isArray(s.enum) && s.enum.length > 0 && s.enum.length <= 12) {
+    if (!uppercaseType || s.enum.every((v) => typeof v === 'string')) {
+      out.enum = s.enum;
+    }
+  }
+  if (rawType === 'array' && s.items) {
+    out.items = compactSchemaProp(s.items, uppercaseType);
+  }
   return out;
+}
+
+function compactToolForOpenAi(t: {
+  name: string;
+  description?: string;
+  title?: string;
+  inputSchema?: unknown;
+}): Record<string, unknown> {
+  const schema = (t.inputSchema ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
+  const props = Object.fromEntries(
+    Object.entries(schema.properties ?? {}).map(([k, v]) => [k, compactSchemaProp(v, false)]),
+  );
+  const parameters: Record<string, unknown> = { type: 'object', properties: props };
+  if (Array.isArray(schema.required) && schema.required.length > 0) {
+    parameters.required = schema.required;
+  }
+  return {
+    type: 'function',
+    function: {
+      name: t.name,
+      description: (t.description ?? t.title ?? t.name).slice(0, 110),
+      parameters,
+    },
+  };
+}
+
+function compactToolForGemini(t: {
+  name: string;
+  description?: string;
+  title?: string;
+  inputSchema?: unknown;
+}): Record<string, unknown> {
+  const schema = (t.inputSchema ?? {}) as { properties?: Record<string, unknown>; required?: string[] };
+  const props = Object.fromEntries(
+    Object.entries(schema.properties ?? {}).map(([k, v]) => [k, compactSchemaProp(v, true)]),
+  );
+  const parameters: Record<string, unknown> = { type: 'OBJECT', properties: props };
+  if (Array.isArray(schema.required) && schema.required.length > 0) {
+    const validReq = schema.required.filter((k) => k in props);
+    if (validReq.length > 0) parameters.required = validReq;
+  }
+  return {
+    name: t.name,
+    description: (t.description ?? t.title ?? t.name).slice(0, 110),
+    parameters,
+  };
+}
+
+function clampLiveToolArgs(name: string, args: Record<string, unknown>): Record<string, unknown> {
+  if (name === 'search_restaurants') {
+    const reqLimit = Number(args.limit);
+    const limit = Number.isFinite(reqLimit) && reqLimit > 0 ? Math.min(reqLimit, 6) : 5;
+    return { ...args, limit };
+  }
+  return args;
+}
+
+function compactToolResultForLlm(name: string, data: Record<string, unknown>, userMessage: string): string {
+  if (data.ok === false) {
+    return JSON.stringify({
+      ok: false,
+      code: data.error_code ?? 'BLOCKED',
+      error: String(data.error ?? 'Blocked').slice(0, 180),
+    });
+  }
+
+  const compactDish = (d: DishView) => {
+    const row: Record<string, unknown> = {
+      id: d.id,
+      name: d.name,
+      price: d.price,
+      spice: d.spice_level,
+      eta: d.eta_minutes,
+    };
+    if (d.veg_type !== 'veg') row.veg = d.veg_type;
+    if (d.jain_friendly) row.jain = true;
+    if (Array.isArray(d.allergens) && d.allergens.length > 0) row.alg = d.allergens;
+    return row;
+  };
+
+  if (name === 'search_restaurants') {
+    const list = (data.restaurants as RestaurantView[] | undefined) ?? [];
+    return JSON.stringify({
+      ok: true,
+      count: Number(data.count ?? list.length),
+      restaurants: list.slice(0, 6).map((r) => ({
+        id: r.id,
+        name: r.name,
+        cuisine: r.cuisine,
+        rating: r.rating,
+        eta: r.eta_minutes,
+        price_for_two: r.price_for_two,
+        open: r.is_open,
+        ...(r.injection_detected ? { inj: true } : {}),
+        top: (r.top_safe_dishes ?? []).slice(0, 3).map((d) => ({
+          id: d.id,
+          name: d.name,
+          price: d.price,
+          spice: d.spice_level,
+          eta: d.eta_minutes,
+        })),
+      })),
+    });
+  }
+
+  if (name === 'get_menu') {
+    const r = data.restaurant as RestaurantView | undefined;
+    const rawDishes = (data.dishes as DishView[] | undefined) ?? [];
+    const qNorm = userMessage.toLowerCase().replace(/[^a-z0-9]/g, '');
+    const qWords = userMessage
+      .toLowerCase()
+      .split(/[^a-z0-9]+/)
+      .filter((w) => w.length >= 3);
+    const ranked = [...rawDishes].sort((a, b) => {
+      const aNorm = a.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const bNorm = b.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+      const aHit =
+        (qNorm.length >= 4 && (aNorm.includes(qNorm) || qWords.some((w) => aNorm.includes(w)))) ||
+        qWords.some((w) => a.name.toLowerCase().includes(w))
+          ? 1
+          : 0;
+      const bHit =
+        (qNorm.length >= 4 && (bNorm.includes(qNorm) || qWords.some((w) => bNorm.includes(w)))) ||
+        qWords.some((w) => b.name.toLowerCase().includes(w))
+          ? 1
+          : 0;
+      if (aHit !== bHit) return bHit - aHit;
+      return b.rating - a.rating || a.price - b.price;
+    });
+    return JSON.stringify({
+      ok: true,
+      rest: r
+        ? {
+            id: r.id,
+            name: r.name,
+            cuisine: r.cuisine,
+            open: r.is_open,
+            ...(r.injection_detected ? { inj: true } : {}),
+          }
+        : null,
+      total: Number(data.total_dishes ?? rawDishes.length),
+      safe: Number(data.safe_dishes ?? rawDishes.length),
+      dishes: ranked.slice(0, 12).map(compactDish),
+    });
+  }
+
+  if (name === 'view_cart' || name === 'add_to_cart' || name === 'update_cart_item' || name === 'clear_cart') {
+    const c = data.cart as CartView | undefined;
+    return JSON.stringify({
+      ok: true,
+      cart: c
+        ? {
+            rest: c.restaurant_name,
+            count: c.item_count,
+            total: c.pricing.total,
+            addr: c.delivery_address,
+            items: c.items.slice(0, 10).map((i) => ({
+              id: i.dish_id,
+              name: i.name,
+              qty: i.quantity,
+              price: i.unit_price,
+              line: i.line_total,
+            })),
+          }
+        : null,
+    });
+  }
+
+  if (name === 'preview_order') {
+    const p = data as unknown as OrderPreview;
+    return JSON.stringify({
+      ok: true,
+      confirmation_id: p.confirmation_id,
+      rest: p.restaurant_name,
+      total: p.pricing?.total,
+      eta: p.eta_minutes,
+      high_value: p.requires_high_value_reconfirm,
+      addr: p.delivery_address,
+      items: (p.items ?? []).slice(0, 10).map((i) => ({ name: i.name, qty: i.quantity, line: i.line_total })),
+    });
+  }
+
+  if (name === 'place_order' || name === 'track_order' || name === 'cancel_order') {
+    const o = data.order as OrderView | undefined;
+    return JSON.stringify({
+      ok: true,
+      order: o
+        ? {
+            id: o.id,
+            rest: o.restaurant_name,
+            status: o.status,
+            total: o.pricing.total,
+            eta: o.remaining_eta_minutes,
+            can_cancel: o.can_cancel,
+            addr: o.delivery_address,
+          }
+        : null,
+    });
+  }
+
+  if (name === 'get_order_history') {
+    const orders = (data.orders as OrderView[] | undefined) ?? [];
+    const favs = (data.favorites as Array<{ restaurant_name: string; dish_id: string; dish_name: string; safe_now: boolean }> | undefined) ?? [];
+    return JSON.stringify({
+      ok: true,
+      orders: orders.slice(0, 4).map((o) => ({ id: o.id, rest: o.restaurant_name, status: o.status, total: o.pricing.total })),
+      favorites: favs.slice(0, 4).map((f) => ({ id: f.dish_id, dish: f.dish_name, rest: f.restaurant_name, safe: f.safe_now })),
+    });
+  }
+
+  const raw = JSON.stringify(data);
+  return raw.length > 900 ? `${raw.slice(0, 900)}…` : raw;
+}
+
+function scrubSecret(text: string, secret?: string): string {
+  let out = text.replace(/([?&]key=)[^&\s]+/gi, '$1[REDACTED]');
+  if (secret) out = out.split(secret).join('[REDACTED]');
+  return out;
+}
+
+async function logLlmHttpError(
+  provider: string,
+  model: string,
+  resp: Response,
+  secret?: string,
+): Promise<void> {
+  let errStatus = '';
+  let errMessage = '';
+  try {
+    const body = (await resp.json()) as {
+      error?: { status?: string; code?: string | number; message?: string };
+    };
+    if (body?.error) {
+      errStatus = String(body.error.status ?? body.error.code ?? '');
+      errMessage = String(body.error.message ?? '');
+    }
+  } catch {
+    // Non-JSON error body; log HTTP status only.
+  }
+  const safeStatus = errStatus ? ` (${scrubSecret(errStatus, secret).slice(0, 64)})` : '';
+  const safeMessage = errMessage ? `: ${scrubSecret(errMessage, secret).slice(0, 240)}` : '';
+  console.error(`[agent] ${provider}/${model} HTTP ${resp.status}${safeStatus}${safeMessage}`);
+}
+
+function logLlmException(
+  provider: string,
+  model: string,
+  err: unknown,
+  secret?: string,
+): void {
+  const msg = err instanceof Error ? `${err.name}: ${err.message}` : String(err);
+  console.error(`[agent] ${provider}/${model} error: ${scrubSecret(msg, secret).slice(0, 240)}`);
 }
 
 function buildSystemPrompt(user: UserProfile, state: ChatState, language: string): string {
@@ -966,8 +1291,10 @@ export async function runGenieAgent(params: {
     let usedProvider = providerInfo.provider;
     let usedModel = providerInfo.model;
     let costUsd = 0;
+    let tokenUsage: { prompt_tokens: number; completion_tokens: number; total_tokens: number } | undefined;
 
     // Try live LLM if API key is configured
+    let llmRateLimited = false;
     if (providerInfo.live) {
       emit({ type: 'status', message: `Thinking with ${providerInfo.model}…` });
       const llmRes = await tryLiveLlmTurn({
@@ -978,13 +1305,66 @@ export async function runGenieAgent(params: {
         state,
         callTool,
         providerInfo,
+        onStatus: (s) => {
+          if (s.rateLimited) llmRateLimited = true;
+        },
       });
       if (llmRes) {
         reply = llmRes.reply;
         costUsd = llmRes.costUsd;
+        tokenUsage = llmRes.usage;
       } else {
         usedProvider = 'twiggy-local-planner';
         usedModel = 'deterministic-mcp-v1';
+      }
+    }
+
+    // Mutation-aware guard: if the live LLM already executed a mutating tool before failing/429ing,
+    // NEVER re-run the deterministic planner from scratch (avoid contradictory "didn't change your cart" replies).
+    if (!reply && providerInfo.live) {
+      const successfulMutations = toolCalls.filter((tc) => tc.ok && MUTATING_TOOLS.has(tc.tool));
+      if (successfulMutations.length > 0) {
+        const lastMutation = successfulMutations[successfulMutations.length - 1];
+        const notice = llmRateLimited
+          ? 'Note: The live AI model hit a rate limit mid-turn — here is your actual updated state.'
+          : 'Note: The live AI model paused mid-turn — here is your actual updated state.';
+
+        const executedOrder = lastOrder as OrderView | null;
+        if (lastMutation.tool === 'place_order' && executedOrder) {
+          reply = `${notice}\n\n${L.orderPlaced(executedOrder.id, executedOrder.restaurant_name, executedOrder.pricing.total, executedOrder.eta_minutes, executedOrder.delivery_address)}`;
+          quickReplies = [L.quickTrack, L.quickCancel];
+        } else if (lastMutation.tool === 'cancel_order' && executedOrder) {
+          reply = `${notice}\n\n${L.orderCancelled(executedOrder.id, executedOrder.restaurant_name)}`;
+        } else if (lastMutation.tool === 'clear_cart') {
+          state.awaiting_confirmation = false;
+          state.awaiting_high_value_reconfirm = false;
+          state.high_value_step = 0;
+          state.last_confirmation_id = null;
+          reply = `${notice}\n\n${L.cartCleared}`;
+          quickReplies = ['Spicy veg under ₹300', 'Menu'];
+        } else if (
+          lastMutation.tool === 'add_to_cart' ||
+          lastMutation.tool === 'update_cart_item' ||
+          lastMutation.tool === 'remove_from_cart'
+        ) {
+          const cartRes = await callTool('view_cart', { extra_allergens: effectiveAllergens });
+          const cart = cartRes.data.cart as CartView | undefined;
+          if (!cart || cart.item_count === 0) {
+            reply = `${notice}\n\n${L.cartEmpty}`;
+          } else {
+            const prevRes = await callTool('preview_order', { extra_allergens: effectiveAllergens });
+            if (prevRes.ok) {
+              const preview = prevRes.data as unknown as OrderPreview;
+              reply = `${notice}\n\n${formatPreviewReply(preview, user, langMeta.code)}`;
+              quickReplies = [L.quickConfirm, 'Clear cart'];
+            } else {
+              reply = `${notice}\n\n${L.cartSummary(cart.item_count, cart.restaurant_name ?? '', cart.pricing.total, cart.delivery_address)}\n\n${String(prevRes.data.error ?? '')}`.trim();
+              quickReplies = ['Clear cart', 'View cart'];
+            }
+          }
+        } else {
+          reply = `${notice}\n\nCompleted: ${successfulMutations.map((m) => m.summary).join(' · ')}`;
+        }
       }
     }
 
@@ -1056,6 +1436,129 @@ export async function runGenieAgent(params: {
         } else {
           reply = L.cartSummary(cart.item_count, cart.restaurant_name ?? '', cart.pricing.total, cart.delivery_address);
           quickReplies = [L.quickConfirm, 'Clear cart'];
+        }
+      }
+      // 4.5 Read-only browse-menu ("menu", "show menu", "menus") — never mutates cart
+      else if (intent.isBrowseMenu) {
+        const res = await callTool('search_restaurants', {
+          city: user.city,
+          open_only: true,
+          veg_only: intent.vegOnly || effectiveDiet === 'veg' || effectiveDiet === 'jain' ? true : undefined,
+          jain_only: intent.jainOnly || effectiveDiet === 'jain' ? true : undefined,
+          extra_allergens: effectiveAllergens,
+          include_top_dishes: true,
+          limit: 6,
+        });
+        const restaurants = (res.data.restaurants as RestaurantView[] | undefined) ?? [];
+        const previewDishes: DishView[] = [];
+        const lines: string[] = [];
+        for (const r of restaurants.slice(0, 6)) {
+          const top = (r.top_safe_dishes ?? []).slice(0, 2);
+          for (const d of top) {
+            if (previewDishes.length < 4) previewDishes.push(d);
+          }
+          const dishStr = top.length > 0 ? top.map((d) => `${d.name} (₹${d.price})`).join(', ') : 'view menu';
+          lines.push(`• **${r.name}** (${r.cuisine}, ${r.rating}★, ~${r.eta_minutes} min) — ${dishStr}`);
+        }
+        if (previewDishes.length > 0) {
+          lastDishes = previewDishes;
+          state.last_candidates = previewDishes.map((d) => ({
+            dish_id: d.id,
+            name: d.name,
+            restaurant_id: d.restaurant_id,
+            restaurant_name: d.restaurant_name ?? '',
+            price: d.price,
+            spice_level: d.spice_level,
+          }));
+          emit({ type: 'dishes', dishes: previewDishes, title: `Safe menu picks in ${user.city}` });
+        }
+        if (lines.length === 0) {
+          reply = L.noResultsFound(user.city, effectiveDiet, effectiveAllergens.join(', '), '');
+        } else {
+          const prefix = injectionIgnored ? `${L.injectionNote}\n\n` : '';
+          reply = `${prefix}Here are open **${effectiveDiet}**-safe restaurants and sample menu items in **${user.city}** (nothing added to your cart):\n\n${lines.join('\n')}\n\nAsk for a restaurant's full menu, a dish price (e.g. "price of dal makhani"), or say **"add the first one"**.`;
+          quickReplies = previewDishes.slice(0, 2).map((d) => `Add ${d.name}`);
+        }
+      }
+      // 4.6 Read-only price/info lookup ("cost of X", "price of X", "how much is X", "rate of X") — space-insensitive, never mutates cart
+      else if (intent.priceLookupQuery) {
+        const needle = intent.priceLookupQuery.toLowerCase().replace(/[^a-z0-9]/g, '');
+        const res = await callTool('search_restaurants', {
+          city: user.city,
+          open_only: true,
+          veg_only: intent.vegOnly || effectiveDiet === 'veg' || effectiveDiet === 'jain' ? true : undefined,
+          jain_only: intent.jainOnly || effectiveDiet === 'jain' ? true : undefined,
+          extra_allergens: effectiveAllergens,
+          include_top_dishes: true,
+          limit: 30,
+        });
+        const restaurants = (res.data.restaurants as RestaurantView[] | undefined) ?? [];
+        const matches: DishView[] = [];
+        const seenKeys = new Set<string>();
+        const pushIfMatch = (d: DishView, rName: string) => {
+          const norm = d.name.toLowerCase().replace(/[^a-z0-9]/g, '');
+          if (!needle || !norm.includes(needle)) return;
+          const key = `${d.restaurant_id}:${d.id}`;
+          if (seenKeys.has(key)) return;
+          seenKeys.add(key);
+          matches.push({ ...d, restaurant_name: d.restaurant_name || rName });
+        };
+
+        for (const r of restaurants) {
+          for (const d of r.top_safe_dishes ?? []) {
+            pushIfMatch(d, r.name);
+          }
+        }
+
+        // If top_safe_dishes didn't surface enough matches, inspect menus of open restaurants
+        // (prioritizing Desserts when the query looks like a dessert, etc.)
+        if (matches.length < 3 && restaurants.length > 0) {
+          const orderedRests = [...restaurants].sort((a, b) => {
+            const aHit = a.cuisine.toLowerCase().replace(/[^a-z0-9]/g, '').includes(needle) || /gulab|jamun|rasmalai|custard|brownie|chikki/.test(needle) && a.cuisine === 'Desserts' ? 1 : 0;
+            const bHit = b.cuisine.toLowerCase().replace(/[^a-z0-9]/g, '').includes(needle) || /gulab|jamun|rasmalai|custard|brownie|chikki/.test(needle) && b.cuisine === 'Desserts' ? 1 : 0;
+            return bHit - aHit;
+          });
+          for (const r of orderedRests.slice(0, 6)) {
+            const menuRes = await callTool('get_menu', {
+              restaurant_id: r.id,
+              safe_only: true,
+              veg_only: intent.vegOnly || effectiveDiet === 'veg' || effectiveDiet === 'jain' ? true : undefined,
+              jain_only: intent.jainOnly || effectiveDiet === 'jain' ? true : undefined,
+              extra_allergens: effectiveAllergens,
+            });
+            if (!menuRes.ok) continue;
+            const restInfo = menuRes.data.restaurant as RestaurantView;
+            if (restInfo.injection_detected) injectionIgnored = true;
+            for (const d of (menuRes.data.dishes as DishView[] | undefined) ?? []) {
+              pushIfMatch(d, restInfo.name);
+            }
+            if (matches.length >= 6) break;
+          }
+        }
+
+        if (matches.length === 0) {
+          refusedOrAlternative = true;
+          reply = `I couldn't find any **${effectiveDiet}**-safe matches for **"${intent.priceLookupQuery}"** at open restaurants in **${user.city}**. Nothing was added to your cart.`;
+          quickReplies = ['Menu', 'Spicy veg under ₹300'];
+        } else {
+          matches.sort((a, b) => a.price - b.price);
+          const top = matches.slice(0, 4);
+          lastDishes = top;
+          state.last_candidates = top.map((d) => ({
+            dish_id: d.id,
+            name: d.name,
+            restaurant_id: d.restaurant_id,
+            restaurant_name: d.restaurant_name ?? '',
+            price: d.price,
+            spice_level: d.spice_level,
+          }));
+          emit({ type: 'dishes', dishes: top, title: `Prices for ${intent.priceLookupQuery}` });
+          const lines = top.map(
+            (d) => `• **${d.name}** (${d.restaurant_name}) — **₹${d.price}** (spice ${d.spice_level}/5, ~${d.eta_minutes} min)`,
+          );
+          const prefix = injectionIgnored ? `${L.injectionNote}\n\n` : '';
+          reply = `${prefix}Here are current **${effectiveDiet}**-safe prices for **"${intent.priceLookupQuery}"** in **${user.city}** (nothing added to your cart):\n\n${lines.join('\n')}\n\nSay **"add the first one"** if you'd like to add it to your cart.`;
+          quickReplies = top.slice(0, 2).map((d) => `Add ${d.name}`);
         }
       }
       // 5. Decline pending preview
@@ -1370,13 +1873,17 @@ export async function runGenieAgent(params: {
             max_price: intent.maxTotal ?? undefined,
             extra_allergens: effectiveAllergens,
             include_top_dishes: true,
-            limit: 6,
+            limit: 25,
           });
           const altRestaurants = (altSearch.data.restaurants as RestaurantView[] | undefined) ?? [];
+          const DESSERT_NAME_RE =
+            /\b(rasmalai|gulab\s*jamun|fruit\s*custard|custard|halwa|kheer|brownie|chikki|ice\s*cream|cake|payasam|jalebi|laddu|barfi|pastry|sundae|sweet|dessert)\b/i;
           const alts: DishView[] = [];
           for (const ar of altRestaurants) {
             if (!ar.top_safe_dishes) continue;
+            if (intent.isSavoryOrHealthy && ar.cuisine === 'Desserts') continue;
             for (const d of ar.top_safe_dishes) {
+              if (intent.isSavoryOrHealthy && DESSERT_NAME_RE.test(d.name)) continue;
               const p = computeOrderPricing(d.price * (intent.quantity ?? 1));
               if (intent.maxTotal !== null && p.total > intent.maxTotal) continue;
               alts.push(d);
@@ -1643,6 +2150,7 @@ export async function runGenieAgent(params: {
       cart_total: latestCartTotal,
       latency_ms: latencyMs,
       quick_replies: quickReplies,
+      ...(tokenUsage ? { token_usage: tokenUsage } : {}),
     };
 
     if (persist) {
