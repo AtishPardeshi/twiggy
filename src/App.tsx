@@ -5,6 +5,7 @@ import {
   Compass,
   Home,
   MapPin,
+  ShieldCheck,
   ShoppingBag,
   Sparkles,
   Tag,
@@ -34,6 +35,7 @@ import { OrdersPage } from './pages/OrdersPage';
 import { OrderTrackingPage } from './pages/OrderTrackingPage';
 import { ProfilePage } from './pages/ProfilePage';
 import { GeniePage } from './pages/GeniePage';
+import { TrustLabPage } from './pages/TrustLabPage';
 
 type Route =
   | { page: 'home' }
@@ -43,6 +45,7 @@ type Route =
   | { page: 'checkout' }
   | { page: 'orders' }
   | { page: 'order_detail'; id: string }
+  | { page: 'trust' }
   | { page: 'genie' }
   | { page: 'profile' };
 
@@ -55,6 +58,7 @@ function parseRoute(pathname: string): Route {
   const oMatch = pathname.match(/^\/orders\/([^/]+)/);
   if (oMatch) return { page: 'order_detail', id: decodeURIComponent(oMatch[1]) };
   if (pathname.startsWith('/orders')) return { page: 'orders' };
+  if (pathname.startsWith('/trust')) return { page: 'trust' };
   if (pathname.startsWith('/genie')) return { page: 'genie' };
   if (pathname.startsWith('/profile')) return { page: 'profile' };
   return { page: 'home' };
@@ -69,6 +73,7 @@ function routePath(r: Route): string {
     case 'checkout': return '/checkout';
     case 'orders': return '/orders';
     case 'order_detail': return `/orders/${encodeURIComponent(r.id)}`;
+    case 'trust': return '/trust';
     case 'genie': return '/genie';
     case 'profile': return '/profile';
   }
@@ -375,6 +380,7 @@ export default function App() {
     { id: 'explore', label: 'Explore', route: { page: 'explore' }, icon: Compass },
     { id: 'offers', label: 'Offers', route: { page: 'offers' }, icon: Tag },
     { id: 'orders', label: 'Orders', route: { page: 'orders' }, icon: ClipboardList },
+    { id: 'trust', label: 'Trust Lab', route: { page: 'trust' }, icon: ShieldCheck },
     { id: 'genie', label: 'Genie AI', route: { page: 'genie' }, icon: Sparkles },
   ];
 
@@ -549,6 +555,7 @@ export default function App() {
             onCancel={handleCancelOrder}
           />
         )}
+        {route.page === 'trust' && <TrustLabPage />}
         {route.page === 'profile' && (
           <ProfilePage
             user={user}

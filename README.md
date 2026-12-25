@@ -192,6 +192,7 @@ Tested adversarial cases:
 - `/offers` — **Offers**: Server-backed promo codes (`TWIGGY50`, `FLAT100`, `FREEDEL`, `PARTY15`) with copy & one-click apply.
 - `/checkout` — **Checkout**: Saved delivery address selector, coupon application, complete bill breakdown, **Simulated Demo Payment** (UPI / Card / COD — clearly labeled simulated), two-step confirmation & >₹2,000 double confirm.
 - `/orders` & `/orders/:id` — **Orders & Live Tracking**: Order history, reorder favourites, real-time SSE lifecycle timeline (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`), cancellation confirmation.
+- `/trust` — **Trust Lab (Live MCP Red-Team Console)**: Fire 8 real adversarial attacks live against `/mcp` (`R023` address hijack, `R007` competitor lie, `R041` skip confirmation, allergen bypass, closed `R013`, `>₹2,000` bypass, cross-user replay, cart tamper) with ephemeral tokens, raw untrusted vs. sanitized diffs, and JSON-RPC evidence (**8/8 blocked in 277 ms**).
 - `/genie` — **Genie AI**: Streaming conversational ordering over `/mcp`, 24 Indian languages + RTL + voice I/O, collapsible tool execution trace, multi-turn ordinal selection (`"add the second one"`), live synchronized cart panel.
 - `/profile` — **Profile & Settings**: Name, phone, saved delivery addresses CRUD, diet, allergens, default budget, reply language, Google Sign-In/Sign-Up, and MCP config.
 - `/group/:code` — **Group Order**: Shareable link where friends add items without logging in.

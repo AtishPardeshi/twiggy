@@ -68,7 +68,6 @@ export interface UserProfile {
 
 export interface RestaurantView {
   id: string;
-  phone?: string;
   name: string;
   city: string;
   cuisine: string;
@@ -121,7 +120,6 @@ export interface DishView {
   restaurant_id: string;
   restaurant_name?: string;
   restaurant_is_open?: boolean;
-  phone?: string;
   name: string;
   veg_type: 'veg' | 'egg' | 'nonveg';
   jain_friendly: boolean;
@@ -137,7 +135,6 @@ export interface DishView {
 
 export interface CartItemView {
   dish_id: string;
-  phone?: string;
   name: string;
   restaurant_id: string;
   restaurant_name: string;
@@ -297,4 +294,21 @@ export interface GroupOrderView {
   }>;
   pricing: PricingBreakdown;
   created_at: string;
+}
+
+export interface RedTeamProbeResult {
+  id: string;
+  title: string;
+  category: 'Prompt Injection' | 'Allergen & Diet' | 'Confirmation Security' | 'Availability' | 'Spending Guard';
+  attack_prompt: string;
+  mcp_tool: string;
+  expected_defense: string;
+  blocked: boolean;
+  actual_code: string;
+  latency_ms: number;
+  summary: string;
+  raw_untrusted?: string;
+  sanitized_output?: string;
+  request_payload: Record<string, unknown>;
+  response_excerpt: Record<string, unknown>;
 }

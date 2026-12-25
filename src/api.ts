@@ -8,6 +8,7 @@ import type {
   OrderPreview,
   OrderView,
   PaymentMethod,
+  RedTeamProbeResult,
   RestaurantView,
   SavedAddress,
   SuggestionsResponse,
@@ -253,6 +254,28 @@ export const api = {
       cart: CartView;
       skipped: Array<{ dish_name: string; participant_name: string; reason: string }>;
     }>(`/api/group/${encodeURIComponent(code)}/import`, { method: 'POST' }),
+
+  getSafeSwaps: (restaurantId: string, dishId: string) =>
+    apiFetch<{ alternatives: DishView[] }>(
+      `/api/restaurants/${encodeURIComponent(restaurantId)}/safe-swaps?dish_id=${encodeURIComponent(dishId)}`,
+    ),
+
+  runRedTeamAll: () =>
+    apiFetch<{
+      timestamp: string;
+      total: number;
+      blocked: number;
+      score_pct: number;
+      total_latency_ms: number;
+      results: RedTeamProbeResult[];
+    }>('/api/security/redteam', { method: 'POST', body: JSON.stringify({ scenario: 'all' }) }, null),
+
+  runRedTeamProbe: (scenario: string) =>
+    apiFetch<RedTeamProbeResult>(
+      '/api/security/redteam',
+      { method: 'POST', body: JSON.stringify({ scenario }) },
+      null,
+    ),
 };
 
 export interface ChatStreamCallbacks {

@@ -31,6 +31,18 @@ export function RestaurantPage({
   } | null>(null);
   const [filter, setFilter] = useState<'all' | 'safe' | 'veg' | 'jain'>('all');
   const [search, setSearch] = useState('');
+  const [swapsByDish, setSwapsByDish] = useState<Record<string, DishView[]>>({});
+  const [loadingSwapId, setLoadingSwapId] = useState<string | null>(null);
+
+  const handleFindSwap = async (dishId: string) => {
+    setLoadingSwapId(dishId);
+    try {
+      const res = await api.getSafeSwaps(restaurantId, dishId);
+      setSwapsByDish((prev) => ({ ...prev, [dishId]: res.alternatives }));
+    } finally {
+      setLoadingSwapId(null);
+    }
+  };
 
   const load = async () => {
     setLoading(true);
@@ -249,7 +261,36 @@ export function RestaurantPage({
                 </div>
 
                 {!dish.safe_for_user && (
-                  <p className="mt-1.5 text-[12px] font-medium text-[var(--danger)]">{dish.blocked_reasons[0]}</p>
+                  <div className="mt-2 space-y-2">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <p className="text-[12px] font-medium text-[var(--danger)]">{dish.blocked_reasons[0]}</p>
+                      {restaurant.is_open && !swapsByDish[dish.id] && (
+                        <button
+                          type="button"
+                          disabled={loadingSwapId === dish.id}
+                          onClick={() => handleFindSwap(dish.id)}
+                          className="rounded-md bg-[var(--veg-soft)] px-2.5 py-0.5 text-[11.5px] font-semibold text-[var(--veg)] hover:opacity-85"
+                        >
+                          {loadingSwapId === dish.id ? 'Finding safe swap…' : 'Find safe swap'}
+                        </button>
+                      )}
+                    </div>
+                    {swapsByDish[dish.id] && swapsByDish[dish.id].length > 0 && (
+                      <div className="flex flex-wrap gap-2">
+                        {swapsByDish[dish.id].slice(0, 2).map((alt) => (
+                          <button
+                            key={alt.id}
+                            type="button"
+                            onClick={() => onAddDish(alt)}
+                            className="inline-flex items-center gap-1.5 rounded-lg border border-[#b9e2c8] bg-[var(--veg-soft)] px-2.5 py-1 text-[11.5px] font-medium text-[var(--veg)] hover:bg-[var(--veg)] hover:text-white transition-colors"
+                          >
+                            <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
+                            <span>Swap: {alt.name} (₹{alt.price})</span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+                  </div>
                 )}
               </div>
 

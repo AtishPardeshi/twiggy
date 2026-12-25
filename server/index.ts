@@ -52,6 +52,8 @@ import {
   runGenieAgent,
 } from './agent.js';
 import { startOrderSimulator } from './simulator.js';
+import { RED_TEAM_SCENARIOS, runAllRedTeamProbes, runRedTeamProbe, type RedTeamScenarioId } from './redteam.js';
+import { getSafeAlternatives } from './commerce.js';
 import {
   generateId,
   generateOpaqueToken,
@@ -581,6 +583,58 @@ app.get('/api/restaurants/:id/menu', requireAuth, (req, res) => {
       query: typeof q.q === 'string' ? q.q : undefined,
     });
     res.json(menu);
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+// Real safe-swap engine: recommends closest verified safe dish for any blocked item
+app.get('/api/restaurants/:id/safe-swaps', requireAuth, (req, res) => {
+  try {
+    const dishId = typeof req.query.dish_id === 'string' ? req.query.dish_id : '';
+    const db = getDb();
+    const dish = dishId
+      ? (db.prepare('SELECT price, spice_level FROM dishes WHERE UPPER(id) = UPPER(?)').get(dishId) as
+          | { price: number; spice_level: number }
+          | undefined)
+      : undefined;
+    let alternatives = getSafeAlternatives(req.user!, {
+      restaurant_id: String(req.params.id),
+      max_price: dish ? dish.price + 120 : undefined,
+      exclude_dish_ids: dishId ? [dishId] : [],
+      limit: 3,
+    });
+    if (alternatives.length === 0) {
+      alternatives = getSafeAlternatives(req.user!, {
+        city: req.user!.city,
+        max_price: dish ? dish.price + 120 : undefined,
+        exclude_dish_ids: dishId ? [dishId] : [],
+        limit: 3,
+      });
+    }
+    res.json({ alternatives });
+  } catch (err) {
+    handleError(res, err);
+  }
+});
+
+// Live interactive MCP Red-Team & Firewall Lab
+app.post('/api/security/redteam', async (req, res) => {
+  try {
+    const port = Number(process.env.PORT || 3000);
+    const mcpUrl = process.env.MCP_SELF_URL || `http://127.0.0.1:${port}/mcp`;
+    const scenario = typeof req.body?.scenario === 'string' ? req.body.scenario : 'all';
+    if (scenario === 'all') {
+      const report = await runAllRedTeamProbes(mcpUrl);
+      res.json(report);
+      return;
+    }
+    if (!(RED_TEAM_SCENARIOS as readonly string[]).includes(scenario)) {
+      res.status(400).json({ error: `Unknown scenario: ${scenario}` });
+      return;
+    }
+    const result = await runRedTeamProbe(scenario as RedTeamScenarioId, mcpUrl);
+    res.json(result);
   } catch (err) {
     handleError(res, err);
   }
