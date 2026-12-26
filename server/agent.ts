@@ -611,7 +611,7 @@ async function postLlm(
   label: string,
   url: string,
   headers: Record<string, string>,
-  body: unknown,
+  body: Record<string, unknown>,
   apiKey: string,
   waited: { ms: number },
 ): Promise<{ json: unknown } | { failure: string }> {
@@ -632,7 +632,11 @@ async function postLlm(
       if (waited.ms + waitMs > LLM_RETRY_MAX_WAIT_MS) return { failure: 'rate_limited' };
       waited.ms += waitMs;
       await new Promise((r) => setTimeout(r, waitMs));
-    } else if (!retried && (resp.status >= 500 || /tool_use_failed/.test(detail))) retried = true;
+    } else if (!retried && (resp.status >= 500 || /tool_use_failed/.test(detail))) {
+      retried = true;
+      // Groq rejects a reply without the tool call that was demanded, so the second try only allows one.
+      delete body.tool_choice;
+    }
     else return { failure: `http_${resp.status}` };
   }
 }

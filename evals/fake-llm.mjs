@@ -16,6 +16,7 @@ const SCENARIOS = {
   'scenario-pick': [{ name: 'add_to_cart', args: { dish_id: 'D0001' } }, { say: 'Added.' }],
   'scenario-ask': [{ say: 'What cuisine would you like?' }],
   'scenario-limit': [{ limit: 1 }, { say: 'What cuisine would you like?' }],
+  'scenario-refuses': [{ name: 'add_to_cart', args: { dish_id: 'D0001', quantity: 1 } }, { say: 'Here it is.' }],
   'scenario-search': [],
   'scenario-offer': [
     { name: 'get_menu', args: { restaurant_id: 'R001' } },
@@ -62,10 +63,13 @@ globalThis.fetch = async (input, init) => {
   }
 
   if (host === 'api.openai.com') {
-    const { messages, tools } = JSON.parse(init.body);
+    const { messages, tools, tool_choice } = JSON.parse(init.body);
     const user = messages.map((m) => m.role).lastIndexOf('user');
     let scenario = SCENARIOS[messages[user].content.match(/scenario-\w+/)?.[0]];
     if (scenario) {
+      if (tool_choice && scenario === SCENARIOS['scenario-refuses']) {
+        return new Response('{"error":{"code":"tool_use_failed","message":"Tool choice is required, but model did not call a tool"}}', { status: 400 });
+      }
       // Keeps searching for as long as it is not told to answer.
       if (scenario.length === 0) scenario = messages.at(-1).content?.startsWith('Stop looking') ? [{ say: 'I searched and found no pizza.' }] : [{ name: 'search_restaurants', args: {} }];
       let i = messages.length - 1 - user - messages.slice(user + 1).filter((m) => m.role === 'assistant').length;
