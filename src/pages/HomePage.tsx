@@ -19,7 +19,7 @@ const HERO_SUGGESTIONS = [
 
 function SectionSkeleton() {
   return (
-    <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
       {[1, 2, 3].map((i) => (
         <Card key={i} className="gap-0 border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
           <Skeleton className="aspect-[16/10] w-full rounded-none bg-[var(--surface-subtle)]" />
@@ -85,30 +85,30 @@ export function HomePage({
   };
 
   return (
-    <div className="mx-auto max-w-[1280px] space-y-10 px-4 py-6 sm:px-6 lg:py-8">
+    <div className="mx-auto max-w-[1280px] space-y-7 px-4 py-4 sm:space-y-10 sm:px-6 sm:py-6 lg:py-8">
       {/* Hero */}
       <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-        <div className="grid items-center gap-6 p-6 sm:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:p-10">
-          <div>
-            <div className="flex flex-wrap items-center gap-3">
+        <div className="grid grid-cols-1 items-center gap-5 p-4 sm:gap-6 sm:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:p-10">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
               <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary">
-                <Sparkles className="h-3.5 w-3.5" aria-hidden="true" />
+                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 <span>Delivering in {user.city}</span>
               </p>
               {suggestions && (
                 <Badge
                   variant="outline"
-                  className="h-6 gap-1.5 border-[var(--border)] bg-[var(--canvas)] px-2.5 text-[11.5px] font-medium text-[var(--ink-muted)]"
+                  className="h-auto max-w-full gap-1.5 whitespace-normal border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1 text-left text-[11.5px] font-medium leading-snug text-[var(--ink-muted)]"
                 >
-                  <CloudSun className="h-3.5 w-3.5 text-amber" aria-hidden="true" />
-                  <span>{suggestions.meal_slot} · {suggestions.weather_mood}</span>
+                  <CloudSun className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
+                  <span className="min-w-0">{suggestions.meal_slot} · {suggestions.weather_mood}</span>
                 </Badge>
               )}
             </div>
-            <h1 className="mt-2 text-[32px] font-semibold leading-[1.12] tracking-tight text-[var(--ink)] sm:text-[42px]">
+            <h1 className="mt-2 text-[26px] font-semibold leading-[1.15] tracking-tight text-[var(--ink)] sm:text-[42px] sm:leading-[1.12]">
               Good food. Great mood. Delivered.
             </h1>
-            <p className="mt-3 max-w-lg text-[15px] leading-relaxed text-[var(--ink-muted)]">
+            <p className="mt-2.5 max-w-lg text-[14px] leading-relaxed text-[var(--ink-muted)] sm:mt-3 sm:text-[15px]">
               Discover your favourites or let Genie find your perfect meal. Every menu automatically respects your{' '}
               <strong className="font-medium text-[var(--ink)]">{user.diet}</strong> diet
               {user.allergens.length > 0 ? ` and avoids ${user.allergens.join(', ')}` : ''}.
@@ -116,9 +116,9 @@ export function HomePage({
 
             <form
               onSubmit={handleSubmit}
-              className="mt-6 flex items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] p-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]"
+              className="mt-4 flex w-full min-w-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] p-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)] sm:mt-6 sm:gap-2"
             >
-              <Search className="ml-2 h-4 w-4 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
+              <Search className="ml-1.5 h-4 w-4 shrink-0 text-[var(--ink-subtle)] sm:ml-2" aria-hidden="true" />
               <label htmlFor="hero-genie-input" className="visually-hidden">
                 Tell Genie what you want to eat
               </label>
@@ -130,12 +130,12 @@ export function HomePage({
                 placeholder="Craving something? Tell Genie what you want..."
                 className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
               />
-              <Button type="submit" size="lg" className="h-9 shrink-0 px-4 text-[13px] font-semibold">
+              <Button type="submit" size="lg" className="h-9 shrink-0 px-3 text-[13px] font-semibold sm:px-4">
                 Ask Genie
               </Button>
             </form>
 
-            <div className="mt-3.5 flex flex-wrap gap-2">
+            <div className="mt-3 flex flex-wrap gap-1.5 sm:mt-3.5 sm:gap-2">
               {HERO_SUGGESTIONS.map((s) => (
                 <Button
                   key={s}
@@ -143,7 +143,7 @@ export function HomePage({
                   variant="outline"
                   size="xs"
                   onClick={() => onAskGenie(s)}
-                  className="h-auto rounded-full border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-[12px] font-medium text-[var(--ink-muted)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
+                  className="h-auto max-w-full whitespace-normal rounded-full border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-left text-[12px] font-medium leading-snug text-[var(--ink-muted)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
                 >
                   {s}
                 </Button>
@@ -300,7 +300,7 @@ function DiscoveryRow({
           See all
         </Button>
       </div>
-      <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
+      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
         {restaurants.map((r) => (
           <RestaurantMiniCard key={r.id} restaurant={r} onInspect={onOpenRestaurant} />
         ))}
