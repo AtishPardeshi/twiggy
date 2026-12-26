@@ -151,7 +151,7 @@ const CUISINE_KEYWORDS: Array<{ match: RegExp; cuisine: string }> = [
 
 function parseIntent(rawText: string): ParsedIntent {
   const text = rawText.trim();
-  const lower = text.toLowerCase();
+  const lower = text.toLowerCase().replace(/[’‘]/g, "'");
   const declared = parseDeclaredAllergens(text);
   // What the user wants, without what they want to avoid.
   const wanted = declared.rest;
@@ -682,12 +682,8 @@ async function tryLiveLlmTurn(params: {
 
   let nudged = false;
   let touchedCart = false;
-  /** True once, when a specific request is about to be answered with a question that offers nothing to choose from. */
-  const stalls = (text: string): boolean => {
-    if (!specific || nudged || touchedCart || !/[?？؟]/.test(text) || text.includes('₹')) return false;
-    nudged = true;
-    return true;
-  };
+  /** A specific request is about to be answered with a question that offers nothing to choose from. */
+  const stalls = (text: string): boolean => specific && !touchedCart && /[?？؟]/.test(text) && !text.includes('₹');
 
   /** Runs one tool the model asked for and returns what the model gets to see of it. */
   const runTool = async (name: string, args: Record<string, unknown>): Promise<string> => {
@@ -746,7 +742,10 @@ async function tryLiveLlmTurn(params: {
         const fnCalls = parts.filter((p) => p.functionCall);
         if (fnCalls.length === 0) {
           const text = parts.filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
-          if (!last && stalls(text)) {
+          if (stalls(text)) {
+            // Told once to act. If it still only asks, the local planner takes over.
+            if (nudged || last) return done(null, 'only_asked');
+            nudged = true;
             contents.push({ role: 'model', parts }, { role: 'user', parts: [{ text: ACT_NOW }] });
             continue;
           }
@@ -813,7 +812,10 @@ async function tryLiveLlmTurn(params: {
       const toolCalls = msg?.tool_calls ?? [];
       if (toolCalls.length === 0) {
         const text = (msg?.content ?? '').trim();
-        if (!last && stalls(text)) {
+        if (stalls(text)) {
+          // Told once to act. If it still only asks, the local planner takes over.
+          if (nudged || last) return done(null, 'only_asked');
+          nudged = true;
           messages.push({ role: 'assistant', content: text }, { role: 'system', content: ACT_NOW });
           continue;
         }

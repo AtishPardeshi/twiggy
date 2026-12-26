@@ -245,6 +245,8 @@ async function runCase(c: Case, live: boolean, commit: string): Promise<CaseResu
   const turns: Turn[] = [];
   const say = async (text: string): Promise<Turn> => {
     const reply = (await http('/api/chat', { method: 'POST', body: JSON.stringify({ message: text }) }, token)) as Reply;
+    // Models often write curly apostrophes, which the checks below do not know.
+    reply.reply = reply.reply.replace(/[’‘]/g, "'");
     const { cart } = (await http('/api/cart', {}, token)) as { cart: Cart };
     const turn = { user: text, reply, cart };
     turns.push(turn);

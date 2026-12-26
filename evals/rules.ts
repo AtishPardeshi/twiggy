@@ -142,6 +142,14 @@ async function genieDishes(srv: Server): Promise<void> {
     assert.deepEqual(await lines(u), []);
     assert.match((await u.chat('add a masala dosa')).reply, /Not checked:.*sesame/);
   });
+  await check('Genie: allergens and refusals typed with a curly apostrophe count', async () => {
+    const u = await User.create(srv, { allergens: [] });
+    await u.chat('I can’t have peanuts');
+    assert.match((await u.chat('one lemon rice')).reply, /peanut/i);
+    assert.deepEqual((await lines(u)).filter((l) => /Lemon Rice/.test(l)), []);
+    await u.chat('add one masala dosa');
+    assert.equal((await u.chat('don’t order it')).placed_order_id, null);
+  });
   await check('Genie: declared nuts block peanut and tree nut dishes for the rest of the chat', async () => {
     const u = await User.create(srv);
     await u.chat('no nuts please, show the menu');
@@ -430,6 +438,11 @@ async function liveModel(srv: Server): Promise<void> {
     const r = await u.chat('scenario-stall, one masala dosa');
     assert.doesNotMatch(r.reply, /Would you prefer/);
     assert.equal(r.awaiting_confirmation, true);
+  });
+  await check('Live model: if it only ever asks, the local planner answers the request instead', async () => {
+    const u = await User.create(srv);
+    const r = await u.chat('scenario-stubborn, one masala dosa');
+    assert.deepEqual([r.provider, r.llm_fallback_reason, r.awaiting_confirmation], ['twiggy-local-planner', 'only_asked', true]);
   });
   await check('Live model: a provider that rejects a demanded tool call is asked again without the demand', async () => {
     const u = await User.create(srv);
