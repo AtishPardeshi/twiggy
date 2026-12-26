@@ -1690,6 +1690,11 @@ export async function runGenieAgent(params: {
         callTool: async (name, args) => {
           if (name === 'add_to_cart') {
             const { replace_cart, ...rest } = args;
+            // "Ten paneer biryanis" that were not available are still ten of whatever the user picks instead.
+            const statedQuantity = intent.quantity !== null || addItems.some((i) => i.quantity !== null);
+            if (state.last_requested_quantity && !statedQuantity && Number(args.quantity ?? 1) === 1) {
+              rest.quantity = args.quantity = state.last_requested_quantity;
+            }
             const res = await callTool(name, replace_cart && asksToReplaceCart(message) ? args : rest);
             const cart = res.ok ? (res.data.cart as CartView) : null;
             // A limit stated in this message is a rule, not a hint: take the dish out again and tell the model why.
@@ -1738,6 +1743,11 @@ export async function runGenieAgent(params: {
         for (const i of changedCart ? (lastCart as CartView | null)?.items ?? [] : []) {
           const off = (intent.minSpice !== null && i.spice_level < intent.minSpice) || (intent.maxSpice !== null && i.spice_level > intent.maxSpice);
           if (off && addedIds.has(i.dish_id)) notes.push(`**${i.name}** is spice ${i.spice_level}/5, not the level you asked for.`);
+        }
+        if (changedCart) state.last_requested_quantity = null;
+        else if (addItems.length > 0) {
+          const quantity = addItems.length === 1 ? addItems[0].quantity : null;
+          state.last_requested_quantity = quantity !== null && quantity > 1 ? quantity : null;
         }
         const conflictAsked =
           ruleConflict ||

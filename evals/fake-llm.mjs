@@ -12,6 +12,8 @@ const SCENARIOS = {
   'scenario-dear': [{ name: 'add_to_cart', args: { dish_id: 'D0001', quantity: 1 } }, { say: 'I have added a dosa to your cart.' }],
   'scenario-cut': [{ name: 'add_to_cart', args: { dish_id: 'D0001', quantity: 1 } }, { limit: 3600 }],
   'scenario-stall': [{ say: 'Would you prefer dosa or idli?' }, { name: 'add_to_cart', args: { dish_id: 'D0001', quantity: 1 } }, { say: 'Here it is.' }],
+  'scenario-none': [{ say: 'No pizza here. How about a dosa for ₹343?' }],
+  'scenario-pick': [{ name: 'add_to_cart', args: { dish_id: 'D0001' } }, { say: 'Added.' }],
   'scenario-ask': [{ say: 'What cuisine would you like?' }],
   'scenario-limit': [{ limit: 1 }, { say: 'What cuisine would you like?' }],
   'scenario-quota': [{ limit: 3600 }],

@@ -424,6 +424,14 @@ async function liveModel(srv: Server): Promise<void> {
     assert.doesNotMatch(r.reply, /Would you prefer/);
     assert.equal(r.awaiting_confirmation, true);
   });
+  await check('Live model: the quantity asked for survives picking an alternative', async () => {
+    const u = await User.create(srv);
+    await u.chat('scenario-none, 4 pizzas');
+    await u.chat('scenario-pick the first one');
+    assert.match((await lines(u)).join(), /^4x /);
+    await u.chat('scenario-pick again');
+    assert.match((await lines(u)).join(), /^5x /, 'it is used once');
+  });
   await check('Live model: a dish over the limit in the message does not stay in the cart', async () => {
     const u = await User.create(srv);
     const r = await u.chat('scenario-dear under 200');
