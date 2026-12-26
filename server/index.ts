@@ -125,7 +125,9 @@ const mcpLimiter = createRateLimiter({
 app.use('/api/auth', authLimiter);
 app.use('/api', apiLimiter);
 app.use('/mcp', mcpLimiter);
-app.use(express.json({ limit: '1mb' }));
+// Far more than any real request needs. A list of invalid values gets an error for each one, so a large body would
+// get a response many times its size (see also GHSA-mrhx-c7xc-m3w5 for zod 3).
+app.use(express.json({ limit: '32kb' }));
 
 // Ensure DB is initialized and seeded at startup
 getDb();

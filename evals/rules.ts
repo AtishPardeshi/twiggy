@@ -357,6 +357,13 @@ async function sessions(srv: Server): Promise<void> {
     assert.deepEqual([bad.status, missing.status], [400, 404]);
     for (const r of [bad, missing]) assert.doesNotMatch(await r.text(), /node_modules|\.ts|\.js|SyntaxError|at /);
     assert.equal(bad.headers.get('x-powered-by'), null);
+    const u = await User.create(srv);
+    const list = Array(20_000).fill('a');
+    const big = [
+      await post(srv, '/api/eval/token', { diet: 'veg', city: 'Pune', budget: 500, allergens: list }),
+      await post(srv, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'view_cart', arguments: { extra_allergens: list } } }, { Authorization: `Bearer ${u.token}` }),
+    ];
+    for (const r of big) assert.deepEqual([r.status, (await r.text()).length < 500], [413, true], 'an oversized body gets a short answer');
   });
 }
 
