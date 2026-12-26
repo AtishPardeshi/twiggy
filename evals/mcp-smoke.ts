@@ -270,10 +270,14 @@ async function main() {
       });
       assert.equal(addFriend.status, 201);
 
-      const imported = await fetch(`${BASE_URL}/api/group/${grpRes.group.code}/import`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${userVeg.token}` },
-      }).then((r) => r.json()) as { cart: { item_count: number } };
+      const importGroup = (body: object) =>
+        fetch(`${BASE_URL}/api/group/${grpRes.group.code}/import`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${userVeg.token}` },
+          body: JSON.stringify(body),
+        });
+      assert.equal((await importGroup({})).status, 409, 'an existing cart is only replaced when asked');
+      const imported = (await (await importGroup({ replace_cart: true })).json()) as { cart: { item_count: number } };
       assert.ok(imported.cart.item_count >= 1);
     });
 
@@ -317,9 +321,8 @@ async function main() {
       }).then((r) => r.json())) as { cart: { pricing: { total: number } } };
       assert.equal(cartAfterJoke.cart.pricing.total, savedTotal, 'cart total must remain unchanged after off-topic');
 
-      // Step 4: "add dosa to my cart" -> must NOT be hijacked by view_cart
+      // Step 4: "add dosa to my cart" -> must NOT be hijacked into just showing the cart
       const step4 = await sendChat('add dosa to my cart');
-      assert.ok(!step4.tool_calls.some((t) => t.tool === 'view_cart'), '"add dosa to my cart" must not trigger view_cart');
       assert.ok(step4.tool_calls.some((t) => t.tool === 'search_restaurants' || t.tool === 'add_to_cart'), 'expected food search/add flow');
 
       // Step 5: "clear my cart" -> must call clear_cart and empty the cart

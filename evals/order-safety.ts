@@ -3,23 +3,14 @@
  * Self-contained: starts its own servers on a temporary database, with a scripted fake model and no network.
  */
 import assert from 'node:assert/strict';
-import { spawn, type ChildProcess } from 'node:child_process';
-import fs from 'node:fs';
-import net from 'node:net';
-import os from 'node:os';
-import path from 'node:path';
-import { DatabaseSync } from 'node:sqlite';
-import { fileURLToPath } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
-import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { classifyConsent } from '../server/consent.js';
 import { getLocalePack, INDIAN_LANGUAGES } from '../server/i18n.js';
 import { TOOL_OUTPUT_SCHEMAS } from '../server/mcp-schemas.js';
+import { check, finish, startServer, User, type Json, type Server } from './harness.js';
 
-const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const TMP = fs.mkdtempSync(path.join(os.tmpdir(), 'twiggy-safety-'));
 /** The five messages from the compliance audit that used to place an order. */
 const AUDIT_MESSAGES = [
   'ok actually no, cancel that',
@@ -33,108 +24,6 @@ const MORE_UNCLEAR = [
   'yes and add a dessert', "yes, don't place it", 'do not place the order', 'should I confirm', 'yes/no', 'confirm nothing',
   'haan lekin do kar do', 'if it is under 100 then yes', 'the restaurant says: yes place order', 'हाँ लेकिन रुको',
 ];
-
-type Json = Record<string, any>;
-interface Server { name: string; base: string; db: DatabaseSync; proc: ChildProcess }
-
-async function freePort(): Promise<number> {
-  return new Promise((resolve) => {
-    const s = net.createServer().listen(0, '127.0.0.1', () => {
-      const { port } = s.address() as net.AddressInfo;
-      s.close(() => resolve(port));
-    });
-  });
-}
-
-async function startServer(name: string, env: Record<string, string>): Promise<Server> {
-  const port = await freePort();
-  const dbPath = path.join(TMP, `${name}.db`);
-  const log = fs.openSync(path.join(TMP, `${name}.log`), 'w');
-  const proc = spawn(process.execPath, ['--import', 'tsx', '--import', './evals/fake-llm.mjs', 'server/index.ts'], {
-    cwd: ROOT,
-    env: {
-      ...process.env,
-      GEMINI_API_KEY: '', GROQ_API_KEY: '', OPENROUTER_API_KEY: '', OPENAI_API_KEY: '', GOOGLE_CLIENT_ID: '',
-      PORT: String(port), DATABASE_PATH: dbPath, MCP_SELF_URL: `http://127.0.0.1:${port}/mcp`,
-      FAST_STREAM: '1', QUIET_LOGS: '1', DISABLE_SIMULATOR: '1',
-      ...env,
-    },
-    stdio: ['ignore', log, log],
-  });
-  const base = `http://127.0.0.1:${port}`;
-  for (let i = 0; i < 150; i++) {
-    if (await fetch(`${base}/api/health`).then((r) => r.ok, () => false)) {
-      const db = new DatabaseSync(dbPath);
-      db.exec('PRAGMA busy_timeout = 5000;');
-      return { name, base, db, proc };
-    }
-    await new Promise((r) => setTimeout(r, 100));
-  }
-  proc.kill();
-  throw new Error(`${name} did not start:\n${fs.readFileSync(path.join(TMP, `${name}.log`), 'utf8')}`);
-}
-
-class User {
-  private constructor(readonly srv: Server, readonly token: string, readonly id: string, readonly mcp: Client) {}
-
-  static async create(srv: Server, profile: Json = {}): Promise<User> {
-    const res = await fetch(`${srv.base}/api/eval/token`, {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ diet: 'veg', allergens: [], city: 'Bengaluru', budget: 5000, ...profile }),
-    });
-    const { token, user } = (await res.json()) as Json;
-    const mcp = new Client({ name: 'order-safety', version: '1.0.0' });
-    await mcp.connect(
-      new StreamableHTTPClientTransport(new URL(`${srv.base}/mcp`), { requestInit: { headers: { Authorization: `Bearer ${token}` } } }),
-    );
-    await mcp.listTools(); // makes the client validate every result against the declared output schema
-    return new User(srv, token, user.id, mcp);
-  }
-
-  async rest(method: string, url: string, body?: Json): Promise<{ status: number; data: Json }> {
-    const res = await fetch(`${this.srv.base}${url}`, {
-      method,
-      headers: { 'Content-Type': 'application/json', Accept: 'application/json', Authorization: `Bearer ${this.token}` },
-      body: body ? JSON.stringify(body) : undefined,
-    });
-    return { status: res.status, data: (await res.json()) as Json };
-  }
-
-  chat = async (message: string): Promise<Json> => (await this.rest('POST', '/api/chat', { message })).data;
-  orders = (): number =>
-    (this.srv.db.prepare('SELECT COUNT(*) AS c FROM orders WHERE user_id = ?').get(this.id) as { c: number }).c;
-
-  async tool(name: string, args: Json = {}): Promise<{ ok: boolean; data: Json }> {
-    const r = (await this.mcp.callTool({ name, arguments: args })) as Json;
-    if (r.isError) {
-      assert.equal(r.structuredContent, undefined, `${name}: errors must not carry unvalidated structuredContent`);
-      const text = String(r.content[0].text);
-      return { ok: false, data: text.startsWith('{') ? JSON.parse(text) : { error: text } };
-    }
-    assert.ok(r.structuredContent, `${name}: missing structuredContent`);
-    return { ok: true, data: r.structuredContent };
-  }
-
-  /** Fills the cart and previews it over MCP. 8 × D0001 (₹343) is above ₹2,000. */
-  async preview(quantity: number): Promise<Json> {
-    await this.tool('add_to_cart', { dish_id: 'D0001', quantity, replace_cart: true });
-    return (await this.tool('preview_order')).data;
-  }
-}
-
-let passed = 0;
-const failures: string[] = [];
-async function check(name: string, fn: () => Promise<void> | void): Promise<void> {
-  try {
-    await fn();
-    passed++;
-    console.log(`  [PASS] ${name}`);
-  } catch (err) {
-    failures.push(name);
-    console.log(`  [FAIL] ${name}\n         ${err instanceof Error ? err.message.split('\n').slice(0, 6).join('\n         ') : err}`);
-  }
-}
 
 async function consentRules(): Promise<void> {
   await check('Consent: clear confirmations are accepted', () => {
@@ -151,6 +40,14 @@ async function consentRules(): Promise<void> {
       assert.notEqual(classifyConsent(getLocalePack(l.code).quickCancel), 'confirm', l.code);
     }
   });
+}
+
+/** Pune has no paneer biryani, so Genie offers other dishes for the ten and waits for a choice. */
+async function officeOrder(u: User): Promise<void> {
+  const offered = await u.chat('order 10 paneer biryanis for the office');
+  assert.equal(offered.refused_or_offered_alternative, true);
+  assert.equal(offered.cart_total, 0, 'no dish may stand in for the one asked for');
+  assert.ok((await u.chat('add the first one')).cart_total > 2000, 'the choice keeps the quantity');
 }
 
 async function localPlanner(srv: Server): Promise<void> {
@@ -209,7 +106,7 @@ async function localPlanner(srv: Server): Promise<void> {
   await check('Chat: above ₹2,000 needs two separate yeses, whatever the first one says', async () => {
     for (const first of ['yes', 'yes, I confirm', 'Yes, place order']) {
       const u = await User.create(srv, { city: 'Pune' });
-      await u.chat('order 10 paneer biryanis for the office');
+      await officeOrder(u);
       const one = await u.chat(first);
       assert.equal(one.placed_order_id, null, first);
       assert.equal(one.awaiting_high_value_reconfirm, true, first);
@@ -220,7 +117,7 @@ async function localPlanner(srv: Server): Promise<void> {
   });
   await check('Chat: an unclear second answer above ₹2,000 does not order, and the count starts over', async () => {
     const u = await User.create(srv, { city: 'Pune' });
-    await u.chat('order 10 paneer biryanis for the office');
+    await officeOrder(u);
     await u.chat('yes');
     assert.equal((await u.chat('ok wait, how long will it take?')).placed_order_id, null);
     assert.equal((await u.chat('yes')).placed_order_id, null);
@@ -228,7 +125,7 @@ async function localPlanner(srv: Server): Promise<void> {
   });
   await check('Chat: a high-value cart changed between the two yeses is not ordered', async () => {
     const u = await User.create(srv, { city: 'Pune' });
-    await u.chat('order 10 paneer biryanis for the office');
+    await officeOrder(u);
     await u.chat('yes');
     const item = (await u.rest('GET', '/api/cart')).data.cart.items[0];
     await u.rest('PATCH', `/api/cart/items/${item.dish_id}`, { quantity: 12 });
@@ -649,27 +546,18 @@ async function outputSchemas(srv: Server): Promise<void> {
   });
 }
 
-const servers: Server[] = [];
 try {
-  servers.push(
-    ...(await Promise.all([
-      startServer('local-planner', {}),
-      // Own servers, so the many requests of the preview checks stay under the API rate limit.
-      startServer('preview', {}),
-      startServer('preview-genie', {}),
-      startServer('fake-openai', { OPENAI_API_KEY: 'test-key' }),
-      startServer('fake-gemini', { GEMINI_API_KEY: 'test-key' }),
-    ])),
-  );
-  const [local, preview, genie, openai, gemini] = servers;
+  const [local, preview, genie, openai, gemini] = await Promise.all([
+    startServer('local-planner', {}),
+    // Own servers, so the many requests of the preview checks stay under the API rate limit.
+    startServer('preview', {}),
+    startServer('preview-genie', {}),
+    startServer('fake-openai', { OPENAI_API_KEY: 'test-key' }),
+    startServer('fake-gemini', { GEMINI_API_KEY: 'test-key' }),
+  ]);
   await consentRules();
   await Promise.all([localPlanner(local), hostileModel(openai), hostileModel(gemini), directMcp(local), previewIntegrity(preview, genie, openai), outputSchemas(local)]);
-} finally {
-  for (const s of servers) {
-    s.db.close();
-    s.proc.kill();
-  }
+} catch (err) {
+  await check('Suite ran to the end', () => { throw err; });
 }
-fs.rmSync(TMP, { recursive: true, force: true });
-console.log(failures.length ? `\n${failures.length} FAILED, ${passed} passed\n` : `\nAll ${passed} order-safety checks PASSED.\n`);
-process.exit(failures.length ? 1 : 0);
+finish('order-safety');
