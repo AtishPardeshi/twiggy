@@ -119,9 +119,10 @@ export function RestaurantPage({
   const photo = getCuisinePhoto(restaurant.cuisine);
   const cartHere = cart && cart.item_count > 0 ? cart : null;
 
+  const canOrder = restaurant.is_open && restaurant.deliverable;
   const facts: Array<[string, React.ReactNode]> = [
     ['Rating', <><Rating value={restaurant.rating} /> <span className="text-ink-subtle">({restaurant.review_count ?? 0})</span></>],
-    ['Arrives in', `from ${restaurant.eta_minutes} min`],
+    ['Arrives in', restaurant.deliverable ? `from ${restaurant.eta_minutes} min` : 'Not to you'],
     ['Distance', `${restaurant.distance_km} km`],
     ['Delivery', restaurant.delivery_fee === 0 ? 'Free' : `₹${restaurant.delivery_fee ?? 25}`],
     ...(restaurant.price_for_two ? ([['For two', `₹${restaurant.price_for_two}`]] as Array<[string, string]>) : []),
@@ -245,18 +246,18 @@ export function RestaurantPage({
                       </p>
                     </div>
                     <div className="flex w-[88px] shrink-0 justify-end">
-                      {qty > 0 && restaurant.is_open ? (
+                      {qty > 0 && canOrder ? (
                         <Stepper name={dish.name} quantity={qty} onChange={(n) => onUpdateQty(dish.id, n)} />
                       ) : (
                         <Button
                           type="button"
                           variant="outline"
-                          disabled={!restaurant.is_open}
+                          disabled={!canOrder}
                           onClick={() => onAddDish(dish)}
                           aria-label={`Add ${dish.name}`}
                           className="h-8 w-full border-border-strong text-[15px] hover:border-ink"
                         >
-                          {restaurant.is_open ? 'Add' : 'Closed'}
+                          {canOrder ? 'Add' : restaurant.is_open ? 'Too far' : 'Closed'}
                         </Button>
                       )}
                     </div>
@@ -287,7 +288,7 @@ export function RestaurantPage({
                         </span>
                         <h3 className="text-ink-muted">{dish.name}</h3>
                         <p className="text-[14px] text-danger">{blockedCause(dish)}</p>
-                        {restaurant.is_open && !swaps && (
+                        {canOrder && !swaps && (
                           <button
                             type="button"
                             disabled={loadingSwapId === dish.id}
@@ -348,7 +349,7 @@ export function RestaurantPage({
             ) : (
               <p className="border-t border-ink pt-3 text-ink-muted">Dishes you add will be totalled here.</p>
             )}
-            {restaurant.is_open && (
+            {canOrder && (
               <button
                 type="button"
                 onClick={onStartGroupOrder}

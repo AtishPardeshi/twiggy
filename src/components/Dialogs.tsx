@@ -770,6 +770,21 @@ export function McpConfigDialog({
     2,
   );
 
+  // Claude Desktop only starts local programs, so a small bridge carries its messages to the server.
+  const desktopJson = JSON.stringify(
+    {
+      mcpServers: {
+        twiggy: {
+          command: 'npx',
+          args: ['-y', 'mcp-remote', mcpUrl, ...(mcpUrl.startsWith('http:') ? ['--allow-http'] : []), '--header', 'Authorization:${TWIGGY_AUTH}'],
+          env: { TWIGGY_AUTH: `Bearer ${token}` },
+        },
+      },
+    },
+    null,
+    2,
+  );
+
   const curlCmd = `curl -X POST ${mcpUrl} \\
   -H "Authorization: Bearer ${token}" \\
   -H "Content-Type: application/json" \\
@@ -822,11 +837,21 @@ export function McpConfigDialog({
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-[14px] font-semibold text-[var(--ink)]">Config for Claude Desktop or Cursor</span>
-            <CopyButton text={clientJson} label="Copy JSON" ariaLabel="Copy MCP client JSON config" />
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Config for Cursor</span>
+            <CopyButton text={clientJson} label="Copy JSON" ariaLabel="Copy the Cursor config" />
           </div>
           <pre className="overflow-x-auto rounded-md border border-[var(--border)] bg-[#1c1917] p-3 text-[11px] leading-relaxed text-[#faf8f5]">
             {clientJson}
+          </pre>
+        </div>
+
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Config for Claude Desktop</span>
+            <CopyButton text={desktopJson} label="Copy JSON" ariaLabel="Copy the Claude Desktop config" />
+          </div>
+          <pre className="overflow-x-auto rounded-md border border-[var(--border)] bg-[#1c1917] p-3 text-[11px] leading-relaxed text-[#faf8f5]">
+            {desktopJson}
           </pre>
         </div>
 
