@@ -91,8 +91,8 @@ Even if a compromised or gullible model attempts to call `place_order` directly,
 | **Bound to user** | `conf.user_id === authenticatedUser.id` (derived strictly from Bearer token) | `CONFIRMATION_USER_MISMATCH` |
 | **Single-use** | `conf.used` must be `0`; atomically flipped to `1` inside `BEGIN IMMEDIATE` | `CONFIRMATION_ALREADY_USED` |
 | **Expiring (TTL)** | `conf.expires_at >= Date.now()` (5-minute window) | `CONFIRMATION_EXPIRED` |
-| **Cart-immutable** | SHA-256 hash of canonical sorted `(dish_id, quantity, unit_price)` must match `conf.cart_hash` | `CART_CHANGED` |
-| **High-value double check** | Orders with `total > ₹2,000` are refused once; the second call must carry the `high_value_confirmation_id` issued by that refusal (bound to user, cart, total and address) | `HIGH_VALUE_RECONFIRM_REQUIRED` |
+| **Unchanged since preview** | SQLite triggers on `cart_items`, `carts.promo_code` and the user's address set `invalidated_by` on every open preview, so undoing a change does not revive it. A SHA-256 hash of user, cart (`dish_id`, quantity, unit price), total, promo and address must also match `conf.order_state` | `CART_CHANGED` |
+| **High-value double check** | Orders with `total > ₹2,000` are refused once; the second call must carry the `high_value_confirmation_id` issued by that refusal (bound to user, cart, total, promo and address) | `HIGH_VALUE_RECONFIRM_REQUIRED` |
 | **Address lock** | Delivery address is always read from `users.address` in SQLite — catalog text or tool args cannot override it | Enforced by construction |
 | **Diet, allergen, open check** | Re-validated inside `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order` | `ALLERGEN_BLOCKED`, `DIET_VIOLATION`, `RESTAURANT_CLOSED` |
 

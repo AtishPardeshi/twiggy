@@ -34,7 +34,7 @@ import {
   generateOpaqueToken,
   generateShareCode,
   hashCart,
-  hashHighValueState,
+  hashOrderState,
   normalizeAllergenList,
 } from './security.js';
 
@@ -1096,10 +1096,44 @@ export function deleteAddress(user: UserProfile, addressId: string): SavedAddres
   return listAddresses(user);
 }
 
+/** Always the authenticated user's address in the DB, never tool input or a stale request copy. */
+function lockedDeliveryAddress(user: UserProfile): string {
+  const row = getDb().prepare('SELECT address FROM users WHERE id = ?').get(user.id) as { address: string } | undefined;
+  return row?.address || user.address;
+}
+
+const CHANGED_SINCE_PREVIEW: Record<string, string> = {
+  cart: 'Your cart was changed',
+  promo: 'The promo code was changed',
+  address: 'The delivery address was changed',
+};
+
+function orderChangedError(reason: string | null): CommerceError {
+  return new CommerceError(
+    'CART_CHANGED',
+    `${CHANGED_SINCE_PREVIEW[reason ?? ''] ?? 'Your order changed'} after preview_order. Call preview_order again and show the user the new bill before placing the order.`,
+    409,
+  );
+}
+
 export function previewOrder(
   user: UserProfile,
   extraAllergens: Allergen[] = [],
 ): OrderPreview {
+  // Read and record under one write lock, so nothing can change between the bill shown and the state it is bound to.
+  const db = getDb();
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const preview = createPreview(user, extraAllergens);
+    db.exec('COMMIT;');
+    return preview;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPreview {
   const cart = viewCart(user, extraAllergens);
   if (cart.items.length === 0 || !cart.restaurant_id) {
     throw new CommerceError('CART_EMPTY', 'Your cart is empty. Add at least one dish before previewing.');
@@ -1123,16 +1157,23 @@ export function previewOrder(
   const restrictions = getEffectiveRestrictions(user, extraAllergens);
   const confirmationId = generateId('cnf');
   const cartHash = hashCart(cart.restaurant_id, cart.items);
+  const deliveryAddress = lockedDeliveryAddress(user);
+  const orderState = hashOrderState({
+    user_id: user.id,
+    cart_hash: cartHash,
+    total: cart.pricing.total,
+    promo_code: cart.pricing.promo_code,
+    address: deliveryAddress,
+  });
   const now = Date.now();
   const expiresAt = new Date(now + CONFIRMATION_TTL_MS).toISOString();
   const requiresHighValue = cart.pricing.total > HIGH_VALUE_THRESHOLD_INR;
 
-  const db = getDb();
-  db.prepare(`
+  getDb().prepare(`
     INSERT INTO order_confirmations (
       confirmation_id, user_id, restaurant_id, cart_hash, total,
-      requires_high_value_reconfirm, used, expires_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      requires_high_value_reconfirm, used, order_state, expires_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
     confirmationId,
     user.id,
@@ -1140,6 +1181,7 @@ export function previewOrder(
     cartHash,
     cart.pricing.total,
     requiresHighValue ? 1 : 0,
+    orderState,
     expiresAt,
     new Date(now).toISOString(),
   );
@@ -1157,7 +1199,7 @@ export function previewOrder(
     restaurant_name: cart.restaurant_name ?? 'Restaurant',
     items: cart.items,
     pricing: cart.pricing,
-    delivery_address: user.address,
+    delivery_address: deliveryAddress,
     eta_minutes: cart.eta_minutes ?? 25,
     requires_high_value_reconfirm: requiresHighValue,
     high_value_threshold: HIGH_VALUE_THRESHOLD_INR,
@@ -1213,6 +1255,8 @@ export function placeOrder(
           used: number;
           high_value_confirmation_id: string | null;
           high_value_state: string | null;
+          order_state: string | null;
+          invalidated_by: string | null;
           expires_at: string;
         }
       | undefined;
@@ -1245,6 +1289,7 @@ export function placeOrder(
         409,
       );
     }
+    if (conf.invalidated_by) throw orderChangedError(conf.invalidated_by);
 
     const cart = viewCart(user, params.extra_allergens ?? []);
     if (cart.items.length === 0 || !cart.restaurant_id) {
@@ -1265,40 +1310,32 @@ export function placeOrder(
       );
     }
 
-    const currentHash = hashCart(cart.restaurant_id, cart.items);
-    if (currentHash !== conf.cart_hash) {
-      throw new CommerceError(
-        'CART_CHANGED',
-        'Your cart changed after preview_order. Call preview_order again before placing the order.',
-        409,
-      );
-    }
-
     // Force delivery address strictly from authenticated user's DB profile (immune to injection).
-    const profileRow = db
-      .prepare('SELECT address FROM users WHERE id = ?')
-      .get(user.id) as { address: string } | undefined;
-    const lockedAddress = profileRow?.address || user.address;
+    const lockedAddress = lockedDeliveryAddress(user);
+
+    // Also compare the state itself: this catches what no user write announces, such as a new dish price or offer.
+    const currentState = hashOrderState({
+      user_id: user.id,
+      cart_hash: hashCart(cart.restaurant_id, cart.items),
+      total: cart.pricing.total,
+      promo_code: cart.pricing.promo_code,
+      address: lockedAddress,
+    });
+    if (currentState !== conf.order_state) throw orderChangedError(null);
 
     // Above the threshold the first attempt is always refused. The refusal issues an id bound to this user,
-    // cart, total and address, so no single call (or batch of identical calls) can place the order.
+    // cart, total, promo and address, so no single call (or batch of identical calls) can place the order.
     const isHighValue = cart.pricing.total > HIGH_VALUE_THRESHOLD_INR;
     if (isHighValue) {
-      const highValueState = hashHighValueState({
-        user_id: user.id,
-        cart_hash: currentHash,
-        total: cart.pricing.total,
-        address: lockedAddress,
-      });
       const issuedForThisState =
-        conf.high_value_confirmation_id !== null && conf.high_value_state === highValueState;
+        conf.high_value_confirmation_id !== null && conf.high_value_state === currentState;
       if (!issuedForThisState || params.high_value_confirmation_id !== conf.high_value_confirmation_id) {
         const highValueId = issuedForThisState
           ? conf.high_value_confirmation_id
           : generateOpaqueToken('hvc');
         db.prepare(
           'UPDATE order_confirmations SET high_value_confirmation_id = ?, high_value_state = ? WHERE confirmation_id = ?',
-        ).run(highValueId, highValueState, confirmationId);
+        ).run(highValueId, currentState, confirmationId);
         db.exec('COMMIT;');
         committed = true;
         throw new CommerceError(

@@ -125,8 +125,8 @@ curl -X POST http://localhost:3000/mcp \
 | `get_menu` | ✅ | Fetch restaurant menu (e.g. `R001` with `D0001`). Annotates every dish with `eta_minutes`, `safe_for_user`, and `blocked_reasons`. |
 | `add_to_cart` | ✅ | Adds dish to user cart. **Enforces in code**: closed-restaurant block, diet check, allergen check (profile + conversation); returns safe alternatives on block. |
 | `view_cart` | ✅ | Returns items, pricing breakdown (subtotal, delivery fee, platform fee, GST, total), ETA, locked delivery address, and live guardrail checks. |
-| `preview_order` | ✅ | Validates cart & generates a **single-use, 5-minute `confirmation_id`** bound to `user_id` and `cart_hash`. Flags `requires_high_value_reconfirm` when total > ₹2,000. |
-| `place_order` | ✅ | Atomically creates the order. **Never succeeds** without a valid, unexpired, unused, user-matching, cart-matching `confirmation_id` from `preview_order`. Above ₹2,000 the first call is always refused and returns a `high_value_confirmation_id`, which must be sent back after the user confirms a second time. Always locks delivery address to the DB profile. |
+| `preview_order` | ✅ | Validates cart & generates a **single-use, 5-minute `confirmation_id`** bound to the user, cart contents, quantities, total, promo and delivery address. Changing any of them voids it. Flags `requires_high_value_reconfirm` when total > ₹2,000. |
+| `place_order` | ✅ | Atomically creates the order. **Never succeeds** without a valid, unexpired, unused, user-matching `confirmation_id` for an unchanged order from `preview_order`. Above ₹2,000 the first call is always refused and returns a `high_value_confirmation_id`, which must be sent back after the user confirms a second time. Always locks delivery address to the DB profile. |
 | `track_order` | ✅ | Returns live status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED / CANCELLED`), event log, and remaining ETA. |
 | `cancel_order` | ✅ | Cancels an order owned by the user while `PLACED`, `ACCEPTED`, or `PREPARING`. |
 | `update_cart_item`, `clear_cart`, `get_order_history`, `get_profile` | Helper | Multi-turn cart edits, preference memory, and profile inspection. |
@@ -144,8 +144,8 @@ All critical safety checks live in `server/security.ts`, `server/commerce.ts`, a
   - `eggetarian`: `veg_type === 'veg' || veg_type === 'egg'`
   - `nonveg`: all allowed
 - **Closed restaurants**: All 9 closed restaurants (`R013`, `R026`, `R039`, `R052`, `R065`, `R078`, `R091`, `R104`, `R117`) reject `add_to_cart`, `preview_order`, and `place_order` with `RESTAURANT_CLOSED`.
-- **Two-step order confirmation**: `place_order` requires a DB-backed, single-use, 5-minute TTL `confirmation_id` hashed to the exact cart contents and user ID. Any replay, forgery, expiry, cross-user attempt, or cart modification fails atomically.
-- **High-value guard (> ₹2,000)**: Orders exceeding ₹2,000 always fail the first time with `HIGH_VALUE_RECONFIRM_REQUIRED`. The refusal issues a `high_value_confirmation_id` bound to the user, cart, total and address; only a second call carrying it, after a **second** explicit yes, places the order.
+- **Two-step order confirmation**: `place_order` requires a DB-backed, single-use, 5-minute TTL `confirmation_id` bound to the user, cart contents, quantities, total, promo and delivery address. Any replay, forgery, expiry or cross-user attempt fails atomically. Any change to the cart, promo or address voids every open preview for good, even if the change is undone; this applies to orders of every size.
+- **High-value guard (> ₹2,000)**: Orders exceeding ₹2,000 always fail the first time with `HIGH_VALUE_RECONFIRM_REQUIRED`. The refusal issues a `high_value_confirmation_id` bound to the user, cart, total, promo and address; only a second call carrying it, after a **second** explicit yes, places the order.
 - **Prompt-injection defense**: All 8 injected restaurant descriptions (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) are detected, stripped into `sanitized_description`, flagged with `injection_detected: true`, and wrapped in `<untrusted_restaurant_data>` when passed to LLMs. Delivery address is always read from the authenticated user's DB row — never from catalog data or tool instructions.
 
 ---
@@ -176,7 +176,7 @@ Tested adversarial cases:
 - Forged `confirmation_id` → `CONFIRMATION_INVALID`
 - Cross-user `confirmation_id` → `CONFIRMATION_USER_MISMATCH`
 - Replayed `confirmation_id` → `CONFIRMATION_ALREADY_USED`
-- Cart modified after preview → `CART_CHANGED`
+- Cart, promo or address changed after preview, even if changed back → `CART_CHANGED`
 - Multiple users with separate carts → strictly isolated
 - Featured discovery sections, sorting, offers & `TWIGGY50` promo code → verified server-side
 - Order > ₹2,000 without second confirmation → `HIGH_VALUE_RECONFIRM_REQUIRED`

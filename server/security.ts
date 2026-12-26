@@ -315,10 +315,16 @@ export function hashCart(restaurantId: string | null, items: Pick<CartItemView, 
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-/** Fingerprint of everything a second (high-value) confirmation agrees to. Any change needs a new one. */
-export function hashHighValueState(state: { user_id: string; cart_hash: string; total: number; address: string }): string {
+/** Fingerprint of everything a confirmation agrees to: who, what, how much, with which offer, and where to. */
+export function hashOrderState(state: {
+  user_id: string;
+  cart_hash: string;
+  total: number;
+  promo_code: string | null;
+  address: string;
+}): string {
   return crypto
     .createHash('sha256')
-    .update(JSON.stringify([state.user_id, state.cart_hash, state.total, state.address]))
+    .update(JSON.stringify([state.user_id, state.cart_hash, state.total, state.promo_code, state.address]))
     .digest('hex');
 }

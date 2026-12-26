@@ -1,5 +1,5 @@
 /**
- * Regression tests for order consent, the second confirmation above ₹2,000 and the MCP output schemas.
+ * Regression tests for order consent, preview integrity, the second confirmation above ₹2,000 and the MCP output schemas.
  * Self-contained: starts its own servers on a temporary database, with a scripted fake model and no network.
  */
 import assert from 'node:assert/strict';
@@ -332,13 +332,11 @@ async function directMcp(srv: Server): Promise<void> {
 
     ids = await start();
     await a.rest('POST', '/api/cart/promo', { code: 'FLAT100' });
-    const changedBill = await place(a, ids);
-    assert.equal(changedBill.data.error_code, 'HIGH_VALUE_RECONFIRM_REQUIRED');
-    assert.notEqual(changedBill.data.details.high_value_confirmation_id, ids.high_value_confirmation_id);
+    assert.equal((await place(a, ids)).data.error_code, 'CART_CHANGED');
 
     ids = await start();
     await a.rest('PUT', '/api/profile', { address: 'Another address 7' });
-    assert.equal((await place(a, ids)).data.error_code, 'HIGH_VALUE_RECONFIRM_REQUIRED');
+    assert.equal((await place(a, ids)).data.error_code, 'CART_CHANGED');
 
     ids = await start();
     srv.db.prepare('UPDATE order_confirmations SET expires_at = ? WHERE confirmation_id = ?').run(new Date(0).toISOString(), ids.confirmation_id);
@@ -357,6 +355,243 @@ async function directMcp(srv: Server): Promise<void> {
     });
     assert.equal(second.status, 201);
   });
+}
+
+type PlaceIds = { confirmation_id: string; high_value_confirmation_id?: string };
+type Level = { name: string; dish: string; quantity: number };
+
+async function previewIntegrity(srv: Server, genie: Server, live: Server): Promise<void> {
+  // No menu dish gives exactly ₹2,000, so one that no other check uses is repriced: 1900 + 5 fee + 95 GST.
+  const levelsFor = (s: Server): Level[] => {
+    const exact = (s.db.prepare(`
+      SELECT d.id FROM dishes d JOIN restaurants r ON r.id = d.restaurant_id
+      WHERE r.city = 'Bengaluru' AND r.is_open = 1 AND r.id <> 'R001' AND d.veg_type = 'veg' AND d.allergens_json = '[]'
+      ORDER BY d.id LIMIT 1`).get() as { id: string }).id;
+    s.db.prepare('UPDATE dishes SET price = 1900 WHERE id = ?').run(exact);
+    return [
+      { name: 'below', dish: 'D0001', quantity: 1 },
+      { name: 'exactly', dish: exact, quantity: 1 },
+      { name: 'above', dish: 'D0001', quantity: 8 },
+    ];
+  };
+  const levels = levelsFor(srv);
+  const sameRestaurantDish = (s: Server, dish: string) =>
+    (s.db.prepare(`
+      SELECT id FROM dishes WHERE id <> ? AND veg_type = 'veg'
+      AND restaurant_id = (SELECT restaurant_id FROM dishes WHERE id = ?) LIMIT 1`).get(dish, dish) as { id: string }).id;
+
+  const rest = async (u: User, method: string, url: string, body?: Json): Promise<Json> => {
+    const r = await u.rest(method, url, body);
+    assert.ok(r.status < 300, `${method} ${url}: ${JSON.stringify(r.data)}`);
+    return r.data;
+  };
+  const mcp = async (u: User, tool: string, args: Json = {}): Promise<Json> => {
+    const r = await u.tool(tool, args);
+    assert.ok(r.ok, `${tool}: ${JSON.stringify(r.data)}`);
+    return r.data;
+  };
+  const viaMcp = {
+    name: 'MCP',
+    add: (u: User, dish_id: string, quantity: number) => mcp(u, 'add_to_cart', { dish_id, quantity }),
+    set: (u: User, dish_id: string, quantity: number) => mcp(u, 'update_cart_item', { dish_id, quantity }),
+    clear: (u: User) => mcp(u, 'clear_cart'),
+    preview: (u: User) => mcp(u, 'preview_order'),
+    place: async (u: User, ids: PlaceIds) => (await u.tool('place_order', ids)).data,
+  };
+  const viaRest: typeof viaMcp = {
+    name: 'REST',
+    add: (u, dish_id, quantity) => rest(u, 'POST', '/api/cart/items', { dish_id, quantity }),
+    set: (u, dish_id, quantity) => rest(u, 'PATCH', `/api/cart/items/${dish_id}`, { quantity }),
+    clear: (u) => rest(u, 'DELETE', '/api/cart'),
+    preview: (u) => rest(u, 'POST', '/api/orders/preview'),
+    place: async (u, ids) => (await u.rest('POST', '/api/orders', ids)).data,
+  };
+  const promo = (u: User, code: string) => rest(u, 'POST', '/api/cart/promo', { code });
+  const noPromo = (u: User) => rest(u, 'DELETE', '/api/cart/promo');
+  const address = (u: User): string => (u.srv.db.prepare('SELECT address FROM users WHERE id = ?').get(u.id) as Json).address;
+  const moveTo = (u: User, to: string) => rest(u, 'PUT', '/api/profile', { address: to });
+
+  type Path = typeof viaMcp;
+  /** `restored`: the order ends up exactly as it was previewed. */
+  const changes: Array<{ name: string; restored: boolean; run: (p: Path, u: User, l: Level) => Promise<unknown> }> = [
+    { name: 'quantity', restored: false, run: (p, u, l) => p.set(u, l.dish, l.quantity + 1) },
+    { name: 'quantity and back', restored: true, run: async (p, u, l) => { await p.set(u, l.dish, l.quantity + 1); await p.set(u, l.dish, l.quantity); } },
+    { name: 'extra dish', restored: false, run: (p, u, l) => p.add(u, sameRestaurantDish(u.srv, l.dish), 1) },
+    { name: 'extra dish and back', restored: true, run: async (p, u, l) => { const d = sameRestaurantDish(u.srv, l.dish); await p.add(u, d, 1); await p.set(u, d, 0); } },
+    { name: 'dish removed and re-added', restored: true, run: async (p, u, l) => { await p.set(u, l.dish, 0); await p.add(u, l.dish, l.quantity); } },
+    { name: 'cart emptied', restored: false, run: (p, u) => p.clear(u) },
+    { name: 'cart emptied and rebuilt', restored: true, run: async (p, u, l) => { await p.clear(u); await p.add(u, l.dish, l.quantity); } },
+    { name: 'promo', restored: false, run: (_p, u) => promo(u, 'TWIGGY50') },
+    { name: 'promo and back', restored: true, run: async (_p, u) => { await promo(u, 'TWIGGY50'); await noPromo(u); } },
+    { name: 'address', restored: false, run: (_p, u) => moveTo(u, '9 Other Street') },
+    { name: 'address and back', restored: true, run: async (_p, u) => { const home = address(u); await moveTo(u, '9 Other Street'); await moveTo(u, home); } },
+  ];
+  const assertLevel = (l: Level, total: number) =>
+    assert.ok(l.name === 'exactly' ? total === 2000 : l.name === 'above' ? total > 2000 : total < 2000, `${l.name}: ₹${total}`);
+  /** First call for this preview; above ₹2,000 it collects the second id, as a client would. */
+  const armed = async (p: Path, u: User, l: Level, preview: Json): Promise<PlaceIds> => {
+    const ids: PlaceIds = { confirmation_id: preview.confirmation_id };
+    if (l.name !== 'above') return ids;
+    const refusal = await p.place(u, ids);
+    assert.equal(refusal.error_code, 'HIGH_VALUE_RECONFIRM_REQUIRED');
+    return { ...ids, high_value_confirmation_id: refusal.details.high_value_confirmation_id };
+  };
+  const same = (a: Json, b: Json) => {
+    assert.deepEqual(a.pricing, b.pricing);
+    assert.equal(a.delivery_address, b.delivery_address);
+    const lines = (x: Json) => x.items.map((i: Json) => [i.dish_id, i.quantity, i.unit_price]);
+    assert.deepEqual(lines(a), lines(b));
+  };
+
+  for (const path of [viaMcp, viaRest]) {
+    for (const level of levels) {
+      await check(`Preview, ${path.name}, ${level.name} ₹2,000: all ${changes.length} changes void it, also when undone`, async () => {
+        for (const change of changes) {
+          const u = await User.create(srv);
+          await path.add(u, level.dish, level.quantity);
+          const first = await path.preview(u);
+          assertLevel(level, first.pricing.total);
+          const ids = await armed(path, u, level, first);
+          await change.run(path, u, level);
+          assert.equal((await path.place(u, ids)).error_code, 'CART_CHANGED', change.name);
+          assert.equal(u.orders(), 0, change.name);
+          if (!change.restored) continue;
+          const fresh = await path.preview(u);
+          same(first, fresh);
+          assert.equal((await path.place(u, ids)).error_code, 'CART_CHANGED', `${change.name}: a newer preview revived the old one`);
+          const placed = await path.place(u, await armed(path, u, level, fresh));
+          assert.ok(placed.order, `${change.name}: ${JSON.stringify(placed)}`);
+          same(placed.order, fresh);
+          assert.equal(u.orders(), 1);
+        }
+      });
+    }
+  }
+  await check('Preview: one change voids every open preview, and only for that user', async () => {
+    const [a, b] = [await User.create(srv), await User.create(srv)];
+    const old = [await a.preview(1), (await a.tool('preview_order')).data];
+    const others = await b.preview(1);
+    await viaRest.set(a, 'D0001', 2);
+    await viaRest.set(a, 'D0001', 1);
+    for (const p of old) assert.equal((await viaMcp.place(a, { confirmation_id: p.confirmation_id })).error_code, 'CART_CHANGED');
+    assert.ok((await viaMcp.place(b, { confirmation_id: others.confirmation_id })).order);
+  });
+  await check('Preview: an existing promo removed and re-applied, or swapped, voids it', async () => {
+    for (const next of ['TWIGGY50', 'FREEDEL']) {
+      const u = await User.create(srv);
+      await viaRest.add(u, 'D0001', 1);
+      await promo(u, 'TWIGGY50');
+      const p = await viaRest.preview(u);
+      if (next === 'TWIGGY50') await noPromo(u);
+      await promo(u, next);
+      assert.equal((await viaRest.place(u, { confirmation_id: p.confirmation_id })).error_code, 'CART_CHANGED', next);
+    }
+  });
+  await check('Preview: switching the saved delivery address and back voids it', async () => {
+    const u = await User.create(srv);
+    const home = (await rest(u, 'POST', '/api/addresses', { label: 'Home', address: '1 Home Road', city: 'Bengaluru', set_default: true })).addresses[0];
+    const p = await u.preview(1);
+    await rest(u, 'POST', '/api/addresses', { label: 'Work', address: '2 Work Road', city: 'Bengaluru', set_default: true });
+    await rest(u, 'POST', `/api/addresses/${home.id}/default`);
+    assert.equal(address(u), '1 Home Road');
+    assert.equal((await viaMcp.place(u, { confirmation_id: p.confirmation_id })).error_code, 'CART_CHANGED');
+  });
+  await check('Preview: a new dish price or offer value voids it, with no user write at all', async () => {
+    const u = await User.create(srv);
+    const dish = levels[1].dish;
+    await viaMcp.add(u, dish, 1);
+    await promo(u, 'PARTY15');
+    const withOffer = await viaMcp.preview(u);
+    srv.db.prepare('UPDATE offers SET discount_value = 5 WHERE code = ?').run('PARTY15');
+    assert.equal((await viaMcp.place(u, { confirmation_id: withOffer.confirmation_id })).error_code, 'CART_CHANGED', 'offer');
+    const v = await User.create(srv);
+    const other = sameRestaurantDish(srv, dish);
+    await viaMcp.add(v, other, 1);
+    const q = await viaMcp.preview(v);
+    srv.db.prepare('UPDATE dishes SET price = price + 1 WHERE id = ?').run(other);
+    assert.equal((await viaMcp.place(v, { confirmation_id: q.confirmation_id })).error_code, 'CART_CHANGED', 'dish price');
+  });
+  await check('Preview: writes that change nothing about the order keep it valid', async () => {
+    const u = await User.create(srv);
+    const p = await u.preview(1);
+    await viaRest.set(u, 'D0001', 1);
+    await noPromo(u);
+    await rest(u, 'PUT', '/api/profile', { name: 'New Name', address: address(u), budget: 4000 });
+    assert.ok((await viaRest.place(u, { confirmation_id: p.confirmation_id })).order);
+  });
+  await check('REST checkout: expired, reused and other users\' ids are refused', async () => {
+    for (const level of levels) {
+      const [u, stranger] = [await User.create(srv), await User.create(srv)];
+      await viaRest.add(u, level.dish, level.quantity);
+      const old = await armed(viaRest, u, level, await viaRest.preview(u));
+      assert.equal((await viaRest.place(stranger, old)).error_code, 'CONFIRMATION_USER_MISMATCH');
+      srv.db.prepare('UPDATE order_confirmations SET expires_at = ? WHERE confirmation_id = ?').run(new Date(0).toISOString(), old.confirmation_id);
+      assert.equal((await viaRest.place(u, old)).error_code, 'CONFIRMATION_EXPIRED');
+      const ids = await armed(viaRest, u, level, await viaRest.preview(u));
+      assert.ok((await viaRest.place(u, ids)).order);
+      await viaRest.add(u, level.dish, level.quantity);
+      assert.equal((await viaRest.place(u, ids)).error_code, 'CONFIRMATION_ALREADY_USED', 'same cart rebuilt');
+      assert.equal(u.orders(), 1);
+    }
+  });
+  await check('Concurrency: many calls with one id, or two previews of one cart, place one order', async () => {
+    for (const level of levels) {
+      const u = await User.create(srv);
+      await viaMcp.add(u, level.dish, level.quantity);
+      const [a, b] = await Promise.all([viaMcp.preview(u), viaRest.preview(u)]);
+      const [idsA, idsB] = [await armed(viaMcp, u, level, a), await armed(viaRest, u, level, b)];
+      const results = await Promise.all([idsA, idsB, idsA, idsB].flatMap((ids) => [viaMcp.place(u, ids), viaRest.place(u, ids)]));
+      assert.equal(results.filter((r) => r.order).length, 1, level.name);
+      await viaMcp.add(u, level.dish, level.quantity);
+      for (const ids of [idsA, idsB]) assert.ok((await viaMcp.place(u, ids)).error_code, 'the losing preview must not order the rebuilt cart');
+      assert.equal(u.orders(), 1, level.name);
+    }
+  });
+  await check('Concurrency: a change racing a preview or an order never yields an order that differs from its bill', async () => {
+    for (let i = 0; i < 24; i++) {
+      const u = await User.create(srv);
+      await viaMcp.add(u, 'D0001', 1);
+      const race = [
+        () => viaRest.set(u, 'D0001', 2),
+        () => u.rest('POST', '/api/cart/promo', { code: 'TWIGGY50' }), // may lose to the order and find an empty cart
+        () => moveTo(u, '9 Other Street'),
+      ][i % 3];
+      const beforePlacing = i % 2 === 0;
+      const steps = beforePlacing ? [viaMcp.preview(u), race()] : [viaMcp.preview(u)];
+      if (i % 4 === 0) steps.reverse();
+      const p = (await Promise.all(steps)).find((r) => (r as Json).confirmation_id) as Json;
+      const [r] = await Promise.all([viaMcp.place(u, { confirmation_id: p.confirmation_id }), beforePlacing ? null : race().catch(() => null)]);
+      if (r.order) same(r.order, p);
+      else assert.equal(r.error_code, 'CART_CHANGED');
+      assert.equal(u.orders(), r.order ? 1 : 0);
+    }
+  });
+
+  for (const s of [genie, live]) {
+    // The scripted model only knows how to preview D0001, so the exact ₹2,000 case runs with the local planner.
+    const lv = levelsFor(s).filter((l) => s === genie || l.name !== 'exactly');
+    await check(`Genie, ${s.name}: a change voids the pending bill at every order size, also when undone`, async () => {
+      for (const level of lv) {
+        for (const change of changes.filter((c) => c.restored)) {
+          const u = await User.create(s);
+          if (s === genie) await viaRest.add(u, level.dish, level.quantity);
+          // With nothing pending, "yes" makes the local planner show the bill for the cart.
+          const shown = await u.chat(s === genie ? 'yes' : level.name === 'above' ? 'bulk price please' : 'I am only browsing');
+          assert.ok(shown.preview_confirmation_id, `${level.name}, ${change.name}: ${JSON.stringify(shown).slice(0, 300)}`);
+          if (level.name === 'above') assert.equal((await u.chat('yes')).awaiting_high_value_reconfirm, true);
+          await change.run(viaRest, u, level);
+          const r = await u.chat('yes');
+          assert.equal(r.placed_order_id, null, `${level.name}, ${change.name}`);
+          assert.match(r.reply, /not placed/i);
+          assert.ok(r.preview_confirmation_id && r.preview_confirmation_id !== shown.preview_confirmation_id, `${level.name}, ${change.name}`);
+          assert.equal(u.orders(), 0);
+          if (level.name === 'above') assert.equal((await u.chat('yes')).placed_order_id, null, 'the two confirmations start over');
+          assert.ok((await u.chat('yes')).placed_order_id, `${level.name}, ${change.name}`);
+          assert.equal(u.orders(), 1);
+        }
+      }
+    });
+  }
 }
 
 async function outputSchemas(srv: Server): Promise<void> {
@@ -419,13 +654,16 @@ try {
   servers.push(
     ...(await Promise.all([
       startServer('local-planner', {}),
+      // Own servers, so the many requests of the preview checks stay under the API rate limit.
+      startServer('preview', {}),
+      startServer('preview-genie', {}),
       startServer('fake-openai', { OPENAI_API_KEY: 'test-key' }),
       startServer('fake-gemini', { GEMINI_API_KEY: 'test-key' }),
     ])),
   );
-  const [local, openai, gemini] = servers;
+  const [local, preview, genie, openai, gemini] = servers;
   await consentRules();
-  await Promise.all([localPlanner(local), hostileModel(openai), hostileModel(gemini), directMcp(local), outputSchemas(local)]);
+  await Promise.all([localPlanner(local), hostileModel(openai), hostileModel(gemini), directMcp(local), previewIntegrity(preview, genie, openai), outputSchemas(local)]);
 } finally {
   for (const s of servers) {
     s.db.close();

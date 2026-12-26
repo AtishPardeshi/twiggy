@@ -85,14 +85,16 @@ export function CheckoutPage({
       .listAddresses()
       .then((res) => setAddresses(res.addresses))
       .catch(() => {});
-  }, [user.id]);
+  }, [user.id, user.address]);
 
-  // Invalidate local preview if cart changes
-  useEffect(() => {
+  const discardPreview = () => {
     setPreview(null);
     setHighValueStep(0);
     setHighValueId(undefined);
-  }, [cart?.updated_at, cart?.pricing.total]);
+  };
+
+  // The server voids a preview when the cart, promo or address changes, so drop ours too
+  useEffect(discardPreview, [cart?.updated_at, cart?.pricing.total, user.address, user.city]);
 
   const handleSelectAddress = async (addrId: string) => {
     try {
@@ -171,6 +173,19 @@ export function CheckoutPage({
         setHighValueStep(2);
         return;
       }
+      if (refusal.code === 'CART_CHANGED' || refusal.code === 'CONFIRMATION_EXPIRED') {
+        // Changed elsewhere (another tab, Genie, an MCP client) or too old: show the current order and ask again.
+        discardPreview();
+        setError(
+          refusal.code === 'CART_CHANGED'
+            ? 'Your order changed since you reviewed it, so nothing was placed. Check it and review again.'
+            : 'That review is more than 5 minutes old, so nothing was placed. Review your order again.',
+        );
+        const [latestCart, latestProfile] = await Promise.all([api.getCart(), api.getProfile()]).catch(() => []);
+        if (latestCart) onCartChange(latestCart.cart);
+        if (latestProfile) onUserChange(latestProfile.user);
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Could not place order.');
     } finally {
       setBusy(false);
@@ -207,7 +222,7 @@ export function CheckoutPage({
                   <RadioLine
                     key={addr.id}
                     name="address"
-                    checked={addr.is_default}
+                    checked={addr.address === user.address}
                     onSelect={() => handleSelectAddress(addr.id)}
                     title={addr.label}
                     detail={addr.address}
@@ -326,6 +341,8 @@ export function CheckoutPage({
                 <ErrorNote>{error}</ErrorNote>
               </div>
             )}
+
+            {preview && <p className="mt-3 text-[14px]">Going to {preview.delivery_address}</p>}
 
             {!preview ? (
               <Button
