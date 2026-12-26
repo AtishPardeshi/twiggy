@@ -599,6 +599,8 @@ interface LiveTurn {
 }
 
 const MAX_LLM_STEPS = 6;
+const ACT_NOW =
+  'The request was specific enough. Do not ask for preferences: add the best real match with add_to_cart, or, if none fits, say so and list up to three dishes from the tool results with their prices.';
 const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS || 30_000);
 /** How long one chat turn may wait for rate limits, all together, before it falls back to the local planner. */
 const LLM_RETRY_MAX_WAIT_MS = Number(process.env.LLM_RETRY_MAX_WAIT_MS || 8_000);
@@ -642,8 +644,10 @@ async function tryLiveLlmTurn(params: {
   state: ChatState;
   callTool: (name: string, args: Record<string, unknown>) => Promise<{ ok: boolean; data: Record<string, unknown> }>;
   providerInfo: { provider: string; model: string };
+  /** The request is specific enough to act on, so the model must look at real dishes instead of asking for preferences. */
+  specific: boolean;
 }): Promise<LiveTurn> {
-  const { client, user, userMessage, language, state, callTool, providerInfo } = params;
+  const { client, user, userMessage, language, state, callTool, providerInfo, specific } = params;
   const { provider, model } = providerInfo;
   const label = `${provider}/${model}`;
   const tokens: TokenCounts = { input: 0, cachedInput: 0, output: 0 };
@@ -671,8 +675,18 @@ async function tryLiveLlmTurn(params: {
           ? process.env.OPENROUTER_API_KEY
           : process.env.OPENAI_API_KEY) ?? '';
 
+  let nudged = false;
+  let touchedCart = false;
+  /** True once, when a specific request is about to be answered with a question that offers nothing to choose from. */
+  const stalls = (text: string): boolean => {
+    if (!specific || nudged || touchedCart || !/[?？؟]/.test(text) || text.includes('₹')) return false;
+    nudged = true;
+    return true;
+  };
+
   /** Runs one tool the model asked for and returns what the model gets to see of it. */
   const runTool = async (name: string, args: Record<string, unknown>): Promise<string> => {
+    if (MUTATING_TOOLS.has(name)) touchedCart = true;
     const res = await callTool(name, clampLiveToolArgs(name, args));
     return wrapUntrustedRestaurantData(name, compactToolResultForLlm(name, res.data, userMessage));
   };
@@ -699,6 +713,7 @@ async function tryLiveLlmTurn(params: {
             systemInstruction: { parts: [{ text: systemText }] },
             contents,
             tools: [{ functionDeclarations }],
+            ...(specific && step === 0 ? { toolConfig: { functionCallingConfig: { mode: 'ANY' } } } : {}),
             generationConfig: { temperature: 0.2 },
           },
           apiKey,
@@ -724,6 +739,10 @@ async function tryLiveLlmTurn(params: {
         const fnCalls = parts.filter((p) => p.functionCall);
         if (fnCalls.length === 0) {
           const text = parts.filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
+          if (stalls(text)) {
+            contents.push({ role: 'model', parts }, { role: 'user', parts: [{ text: ACT_NOW }] });
+            continue;
+          }
           return text ? done(text) : done(null, 'empty_reply');
         }
         contents.push({ role: 'model', parts });
@@ -756,7 +775,7 @@ async function tryLiveLlmTurn(params: {
         label,
         endpoint,
         { Authorization: `Bearer ${apiKey}` },
-        { model, messages, tools, temperature: 0.2, ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
+        { model, messages, tools, temperature: 0.2, ...(specific && step === 0 ? { tool_choice: 'required' } : {}), ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
         apiKey,
         waited,
       );
@@ -784,6 +803,10 @@ async function tryLiveLlmTurn(params: {
       const toolCalls = msg?.tool_calls ?? [];
       if (toolCalls.length === 0) {
         const text = (msg?.content ?? '').trim();
+        if (stalls(text)) {
+          messages.push({ role: 'assistant', content: text }, { role: 'system', content: ACT_NOW });
+          continue;
+        }
         return text ? done(text) : done(null, 'empty_reply');
       }
       messages.push({ role: 'assistant', content: msg?.content ?? '', tool_calls: toolCalls });
@@ -1646,6 +1669,10 @@ export async function runGenieAgent(params: {
     }
     const serverTurn = Boolean(reply) || placeGrant !== null;
 
+    const addItems = intent.edits.filter((e) => e.op === 'add').flatMap((e) => e.items);
+    const ruleConflict =
+      (intent.explicitDishTypeAllergenConflict !== null && effectiveAllergens.includes(intent.explicitDishTypeAllergenConflict)) ||
+      (intent.explicitNonVegRequest && (effectiveDiet === 'veg' || effectiveDiet === 'jain'));
     // Try live LLM if API key is configured
     let llmRateLimited = false;
     let overLimit = '';
@@ -1658,6 +1685,8 @@ export async function runGenieAgent(params: {
         language: langMeta.code,
         state,
         providerInfo,
+        specific:
+          intent.hasFoodSignal && !intent.isAmbiguous && !ruleConflict && (addItems.length > 0 || (!intent.isMakeItQty && !intent.isBrowseMenu && !intent.priceLookupQuery && intent.edits.length === 0)),
         callTool: async (name, args) => {
           if (name === 'add_to_cart') {
             const { replace_cart, ...rest } = args;
@@ -1705,9 +1734,13 @@ export async function runGenieAgent(params: {
           if (unclaimed !== reply) notes.push('Your cart has not changed.');
           reply = unclaimed;
         }
+        const addedIds = new Set(toolCalls.filter((t) => t.ok && t.tool === 'add_to_cart').map((t) => String(t.args.dish_id).toUpperCase()));
+        for (const i of changedCart ? (lastCart as CartView | null)?.items ?? [] : []) {
+          const off = (intent.minSpice !== null && i.spice_level < intent.minSpice) || (intent.maxSpice !== null && i.spice_level > intent.maxSpice);
+          if (off && addedIds.has(i.dish_id)) notes.push(`**${i.name}** is spice ${i.spice_level}/5, not the level you asked for.`);
+        }
         const conflictAsked =
-          (intent.explicitDishTypeAllergenConflict !== null && effectiveAllergens.includes(intent.explicitDishTypeAllergenConflict)) ||
-          (intent.explicitNonVegRequest && (effectiveDiet === 'veg' || effectiveDiet === 'jain')) ||
+          ruleConflict ||
           (intent.cuisine === 'Chinese' && effectiveAllergens.includes('soy'));
         const searches = toolCalls.filter((t) => t.ok && t.tool === 'search_restaurants');
         refusedOrAlternative =
@@ -1788,10 +1821,6 @@ export async function runGenieAgent(params: {
       emit({ type: 'status', message: 'Planning safe MCP tool calls…' });
 
       // 1. Track order
-      const addItems = intent.edits.filter((e) => e.op === 'add').flatMap((e) => e.items);
-      const ruleConflict =
-        (intent.explicitDishTypeAllergenConflict !== null && effectiveAllergens.includes(intent.explicitDishTypeAllergenConflict)) ||
-        (intent.explicitNonVegRequest && (effectiveDiet === 'veg' || effectiveDiet === 'jain'));
       // One forbidden dish gets the full explanation below; among several, each is handled on its own.
       const onlyForbidden = ruleConflict && addItems.length <= 1 && intent.edits.every((e) => e.op !== 'remove');
       const ordinal = message.toLowerCase().match(/\b(?:add|order|pick|choose|select)\s+(?:(\d{1,2})\s+of\s+)?(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|number\s*[1-4]|#?[1-4])(?:\s+(?:one|option))?[\s.!]*(?:please)?$/);

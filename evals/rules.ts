@@ -418,6 +418,12 @@ async function liveModel(srv: Server): Promise<void> {
     const quota = await u.chat('scenario-quota');
     assert.deepEqual([quota.provider, quota.llm_fallback_reason], ['twiggy-local-planner', 'rate_limited']);
   });
+  await check('Live model: asked for a named dish, it may not answer with a question that offers nothing', async () => {
+    const u = await User.create(srv);
+    const r = await u.chat('scenario-stall, one masala dosa');
+    assert.doesNotMatch(r.reply, /Would you prefer/);
+    assert.equal(r.awaiting_confirmation, true);
+  });
   await check('Live model: a dish over the limit in the message does not stay in the cart', async () => {
     const u = await User.create(srv);
     const r = await u.chat('scenario-dear under 200');
