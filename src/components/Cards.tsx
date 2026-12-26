@@ -243,6 +243,7 @@ export function RestaurantRow({
           <span className="block truncate text-[17px] leading-snug font-semibold group-hover:text-primary">{r.name}</span>
           <span className="block truncate text-[14px] text-ink-muted">
             {r.cuisine}
+            {!r.deliverable && <span className="text-danger"> · Too far to deliver to you</span>}
             {!r.is_open && <span className="text-danger"> · Closed, hours {r.open_hours}</span>}
             {r.is_open && r.offer_label && !compact && <span className="text-primary"> · {r.offer_label}</span>}
           </span>
@@ -301,6 +302,11 @@ export function OrderPreviewCard({
         {allergens.length > 0 ? `, no ${allergens.join(', ')}` : ', no allergens set'}
       </p>
 
+      {!preview.budget.within_budget && (
+        <p role="note" className="mt-2 text-[13.5px] text-amber">
+          ₹{preview.budget.over_by} over your ₹{preview.budget.limit} budget.
+        </p>
+      )}
       {preview.requires_high_value_reconfirm && (
         <p role="note" className="mt-2 text-[13.5px] text-amber">
           Orders above ₹{preview.high_value_threshold} need a second yes before they are placed.

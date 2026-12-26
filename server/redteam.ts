@@ -1,5 +1,6 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
+import { createSession } from './auth.js';
 import { getDb } from './db.js';
 import { generateId, generateOpaqueToken, hashPassword, normalizeAllergenList } from './security.js';
 import { CITY_COORDS, type Allergen, type Diet } from './types.js';
@@ -38,7 +39,6 @@ function createEphemeralUser(diet: Diet, allergens: Allergen[], city: string, bu
   const db = getDb();
   const coords = CITY_COORDS[city] ?? CITY_COORDS.Bengaluru;
   const userId = generateId('usr_rt');
-  const token = generateOpaqueToken('twg_rt');
   const now = new Date().toISOString();
 
   db.prepare(`
@@ -60,11 +60,7 @@ function createEphemeralUser(diet: Diet, allergens: Allergen[], city: string, bu
     budget,
     now,
   );
-  db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
-    token,
-    userId,
-    now,
-  );
+  const token = createSession(userId, 'twg_rt');
   return { userId, token, address: coords.address };
 }
 

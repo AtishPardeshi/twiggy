@@ -87,6 +87,7 @@ export interface RestaurantView {
   is_open: boolean;
   price_band: number;
   distance_km: number;
+  deliverable: boolean;
   eta_minutes: number;
   safe_dish_count: number;
   matching_dish_count: number;
@@ -181,6 +182,7 @@ export interface CartView {
     diet_ok: boolean;
     allergens_ok: boolean;
     restaurant_open: boolean;
+    deliverable: boolean;
     within_budget: boolean;
     issues: string[];
   };
@@ -199,6 +201,7 @@ export interface OrderPreview {
   eta_minutes: number;
   requires_high_value_reconfirm: boolean;
   high_value_threshold: number;
+  budget: { limit: number; within_budget: boolean; over_by: number };
   guardrail_summary: {
     diet_checked: Diet;
     allergens_checked: Allergen[];
@@ -282,7 +285,6 @@ export interface SuggestionsResponse {
 
 export interface GroupOrderView {
   code: string;
-  host_user_id: string;
   host_name: string;
   city: string;
   restaurant_id: string;

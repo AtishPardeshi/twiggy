@@ -38,11 +38,12 @@ export function tickOrderSimulator(): number {
     const nextStatus = ORDER_LIFECYCLE[idx + 1];
     const orderId = String(row.id);
 
-    db.prepare(`
+    const moved = db.prepare(`
       UPDATE orders
       SET status = ?, updated_at = ?, status_updated_at_ms = ?
-      WHERE id = ?
-    `).run(nextStatus, nowIso, nowMs, orderId);
+      WHERE id = ? AND status = ?
+    `).run(nextStatus, nowIso, nowMs, orderId, currentStatus).changes;
+    if (!moved) continue; // cancelled in the meantime
 
     db.prepare(`
       INSERT INTO order_events (order_id, status, note, timestamp)

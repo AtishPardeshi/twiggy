@@ -84,7 +84,7 @@ const EN: LocalePack = {
   clarifyGeneral: (city, diet, allergens) =>
     `I'd love to help pick something safe in **${city}** (${diet}${allergens ? `, no ${allergens}` : ''}). What cuisine or budget are you in the mood for right now?`,
   clarifyEmptyQty: 'Your cart is currently empty — which dish would you like me to add two of?',
-  previewHeader: (rest, eta) => `I added this safe pick from **${rest}** (~${eta} min ETA):`,
+  previewHeader: (rest, eta) => `Your order from **${rest}** (~${eta} min):`,
   totalLabel: 'Total',
   deliverToLabel: 'Deliver to',
   confirmPrompt: 'Say **"yes"** to confirm, or tell me to swap/adjust anything.',
@@ -129,7 +129,7 @@ const PACKS: Record<string, Partial<LocalePack>> = {
     clarifyGeneral: (city, diet, allergens) =>
       `Main **${city}** mein aapke liye safe khana dhundhne mein help karunga (${diet}${allergens ? `, bina ${allergens}` : ''}). Abhi kya cuisine ya budget chahiye?`,
     clarifyEmptyQty: 'Aapka cart abhi khaali hai — kaunsi dish do add karun?',
-    previewHeader: (rest, eta) => `**${rest}** se yeh safe option cart mein add kiya hai (~${eta} min ETA):`,
+    previewHeader: (rest, eta) => `**${rest}** se aapka order (~${eta} min):`,
     totalLabel: 'Total',
     deliverToLabel: 'Delivery address',
     confirmPrompt: 'Order confirm karne ke liye **"yes"** ya **"haan"** boliye, ya swap karne ko boliye.',
@@ -169,7 +169,7 @@ const PACKS: Record<string, Partial<LocalePack>> = {
     clarifyGeneral: (city, diet, allergens) =>
       `मैं **${city}** में आपके लिए सुरक्षित खाना ढूँढने में मदद करूँगा (${diet}${allergens ? `, बिना ${allergens}` : ''})। अभी आप किस तरह का खाना या कितना बजट चाहेंगे?`,
     clarifyEmptyQty: 'आपकी कार्ट अभी खाली है — कौन-सी डिश दो जोड़नी है?',
-    previewHeader: (rest, eta) => `**${rest}** से यह सुरक्षित विकल्प कार्ट में जोड़ा गया है (~${eta} मिनट):`,
+    previewHeader: (rest, eta) => `**${rest}** से आपका ऑर्डर (~${eta} मिनट):`,
     totalLabel: 'कुल राशि',
     deliverToLabel: 'डिलीवरी पता',
     confirmPrompt: 'ऑर्डर कन्फर्म करने के लिए **"yes"** या **"हाँ"** कहें, या बदलने के लिए बताएँ।',
@@ -643,6 +643,7 @@ export function formatLocalizedPreview(params: {
   allergens: string[];
   requiresHighValue: boolean;
   highValueThreshold: number;
+  notes?: string[];
 }): string {
   const L = getLocalePack(params.langCode);
   const lines = params.items.map(
@@ -659,7 +660,7 @@ ${lines.join('\n')}
 
 **${L.totalLabel}:** ₹${params.total} *(subtotal ₹${params.subtotal} + delivery ${feeText} + platform ₹${params.platformFee} + GST ₹${params.gst})*
 **${L.deliverToLabel}:** ${params.address}
-**Guardrails:** ✓ ${params.diet} · ✓ No ${params.allergens.join(', ') || 'blocked allergens'}${hv}
+**Guardrails:** ✓ ${params.diet} · ✓ No ${params.allergens.join(', ') || 'blocked allergens'}${hv}${(params.notes ?? []).map((n) => `\n\n${n}`).join('')}
 
 ${L.confirmPrompt}`;
 }

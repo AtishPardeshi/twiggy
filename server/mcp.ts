@@ -40,6 +40,7 @@ function jsonToolSuccess(payload: Record<string, unknown>) {
 }
 
 function jsonToolError(err: unknown) {
+  if (!(err instanceof CommerceError)) console.error('[mcp] tool error:', err);
   const payload =
     err instanceof CommerceError
       ? {
@@ -51,7 +52,7 @@ function jsonToolError(err: unknown) {
       : {
           ok: false,
           error_code: 'INTERNAL_ERROR',
-          error: err instanceof Error ? err.message : 'Unexpected server error',
+          error: 'Unexpected server error. Nothing was ordered or changed.',
         };
   // No structuredContent here: it must match the tool's output schema, which describes success, and
   // strict clients reject the whole result otherwise. The error JSON travels as text.

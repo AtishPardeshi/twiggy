@@ -46,7 +46,8 @@ const Restaurant = z.strictObject({
   is_open: z.boolean(),
   price_band: int,
   distance_km: z.number(),
-  eta_minutes: int,
+  deliverable: z.boolean().describe('False when the restaurant is too far from the user address to deliver.'),
+  eta_minutes: int.describe('Soonest arrival in minutes: quickest dish that fits the user, plus travel.'),
   min_prep_minutes: int,
   safe_dish_count: int,
   matching_dish_count: int,
@@ -98,6 +99,7 @@ const Cart = z.strictObject({
     diet_ok: z.boolean(),
     allergens_ok: z.boolean(),
     restaurant_open: z.boolean(),
+    deliverable: z.boolean(),
     within_budget: z.boolean(),
     issues: z.array(z.string()),
   }),
@@ -117,6 +119,9 @@ const PreviewShape = {
   eta_minutes: int,
   requires_high_value_reconfirm: z.boolean(),
   high_value_threshold: z.number(),
+  budget: z
+    .strictObject({ limit: z.number(), within_budget: z.boolean(), over_by: z.number() })
+    .describe('User budget per order in INR. When within_budget is false, tell the user before asking them to confirm.'),
   guardrail_summary: z.strictObject({
     diet_checked: Diet,
     allergens_checked: z.array(Allergen),

@@ -121,7 +121,7 @@ export function RestaurantPage({
 
   const facts: Array<[string, React.ReactNode]> = [
     ['Rating', <><Rating value={restaurant.rating} /> <span className="text-ink-subtle">({restaurant.review_count ?? 0})</span></>],
-    ['Arrives in', `${restaurant.eta_minutes} min`],
+    ['Arrives in', `from ${restaurant.eta_minutes} min`],
     ['Distance', `${restaurant.distance_km} km`],
     ['Delivery', restaurant.delivery_fee === 0 ? 'Free' : `₹${restaurant.delivery_fee ?? 25}`],
     ...(restaurant.price_for_two ? ([['For two', `₹${restaurant.price_for_two}`]] as Array<[string, string]>) : []),
@@ -156,6 +156,11 @@ export function RestaurantPage({
             {!restaurant.is_open && (
               <p className="mt-5 border-l-[3px] border-danger pl-3 text-danger">
                 Closed right now. You can read the menu, but not order from it.
+              </p>
+            )}
+            {restaurant.is_open && !restaurant.deliverable && (
+              <p className="mt-5 border-l-[3px] border-danger pl-3 text-danger">
+                Too far from your address. You can read the menu, but not order from it.
               </p>
             )}
             {restaurant.injection_detected && (

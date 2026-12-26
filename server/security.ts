@@ -85,7 +85,7 @@ export function wrapUntrustedRestaurantData(label: string, value: string): strin
   return `<untrusted_restaurant_data source="${label}">${safe}</untrusted_restaurant_data>`;
 }
 
-const ALLERGEN_SYNONYMS: Record<string, Allergen> = {
+const ALLERGEN_SYNONYMS: Record<string, Allergen | Allergen[]> = {
   peanut: 'peanut',
   peanuts: 'peanut',
   groundnut: 'peanut',
@@ -97,8 +97,11 @@ const ALLERGEN_SYNONYMS: Record<string, Allergen> = {
   'tree nuts': 'tree_nut',
   treenut: 'tree_nut',
   treenuts: 'tree_nut',
-  nuts: 'tree_nut',
-  nut: 'tree_nut',
+  // "Nuts" alone can mean either kind, so it blocks both.
+  nuts: ['peanut', 'tree_nut'],
+  nut: ['peanut', 'tree_nut'],
+  'all nuts': ['peanut', 'tree_nut'],
+  'mixed nuts': ['peanut', 'tree_nut'],
   almond: 'tree_nut',
   almonds: 'tree_nut',
   cashew: 'tree_nut',
@@ -120,6 +123,8 @@ const ALLERGEN_SYNONYMS: Record<string, Allergen> = {
   gluten: 'gluten',
   wheat: 'gluten',
   maida: 'gluten',
+  paneer: 'dairy',
+  yogurt: 'dairy',
   soy: 'soy',
   soya: 'soy',
   tofu: 'soy',
@@ -138,22 +143,32 @@ const ALLERGEN_SYNONYMS: Record<string, Allergen> = {
   jhinga: 'shellfish',
 };
 
-export function normalizeAllergen(raw: string): Allergen | null {
-  const key = raw.trim().toLowerCase().replace(/-/g, '_');
-  if ((ALL_ALLERGENS as string[]).includes(key)) return key as Allergen;
-  return ALLERGEN_SYNONYMS[raw.trim().toLowerCase()] ?? null;
+/** Every tracked allergen this word stands for; empty when Twiggy has no data for it. */
+export function expandAllergen(raw: string): Allergen[] {
+  const text = raw.trim().toLowerCase();
+  const key = text.replace(/[\s-]+/g, '_');
+  if ((ALL_ALLERGENS as string[]).includes(key)) return [key as Allergen];
+  const hit = ALLERGEN_SYNONYMS[text.replace(/[_-]+/g, ' ')] ?? ALLERGEN_SYNONYMS[key];
+  return hit ? [hit].flat() : [];
 }
 
+/** Splits user input into tracked allergens and words Twiggy cannot check, so callers can report the latter. */
+export function parseAllergenList(list: string[]): { allergens: Allergen[]; unknown: string[] } {
+  const allergens = new Set<Allergen>();
+  const unknown: string[] = [];
+  for (const item of list) {
+    if (/^\s*(none|no|nil|n\/a)?\s*$/i.test(item)) continue;
+    const found = expandAllergen(item);
+    if (found.length === 0) unknown.push(item.trim());
+    for (const a of found) allergens.add(a);
+  }
+  return { allergens: [...allergens], unknown };
+}
+
+/** For stored or catalogue data. User input goes through parseAllergenList, which reports what it does not know. */
 export function normalizeAllergenList(list: unknown): Allergen[] {
   if (!Array.isArray(list)) return [];
-  const out = new Set<Allergen>();
-  for (const item of list) {
-    if (typeof item === 'string') {
-      const n = normalizeAllergen(item);
-      if (n) out.add(n);
-    }
-  }
-  return [...out];
+  return parseAllergenList(list.filter((i): i is string => typeof i === 'string')).allergens;
 }
 
 export function checkDietCompatibility(
@@ -252,8 +267,8 @@ export function estimateEtaMinutes(
   userLng: number,
 ): { distance_km: number; travel_minutes: number; eta_minutes: number } {
   const distance_km = computeHaversineKm(restaurantLat, restaurantLng, userLat, userLng);
-  // Realistic urban bike speed (~20 km/h => 3 min/km) plus 2 min pickup buffer, capped reasonably.
-  const travel_minutes = Math.min(40, Math.max(4, Math.round(distance_km * 2.2 + 2)));
+  // City bike speed of about 27 km/h (2.2 min per km) plus a 2 minute pickup, at least 4 minutes.
+  const travel_minutes = Math.max(4, Math.round(distance_km * 2.2 + 2));
   return {
     distance_km,
     travel_minutes,
@@ -315,16 +330,19 @@ export function hashCart(restaurantId: string | null, items: Pick<CartItemView, 
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
 
-/** Fingerprint of everything a confirmation agrees to: who, what, how much, with which offer, and where to. */
+/** Fingerprint of everything a confirmation agrees to: who, what, where to, and every line of the bill. */
 export function hashOrderState(state: {
   user_id: string;
   cart_hash: string;
-  total: number;
-  promo_code: string | null;
+  pricing: PricingBreakdown;
   address: string;
 }): string {
+  const p = state.pricing;
   return crypto
     .createHash('sha256')
-    .update(JSON.stringify([state.user_id, state.cart_hash, state.total, state.promo_code, state.address]))
+    .update(JSON.stringify([
+      state.user_id, state.cart_hash, state.address,
+      p.subtotal, p.discount, p.promo_code, p.delivery_fee, p.platform_fee, p.gst, p.total,
+    ]))
     .digest('hex');
 }

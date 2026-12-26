@@ -739,7 +739,7 @@ export default function App() {
         googleClientId={googleClientId}
         onAuthenticated={(newToken, newUser, isNewGoogleUser) => {
           void hydrateSession(newToken, newUser);
-          showToast(isNewGoogleUser ? `Account created for ${newUser.name}` : `Signed in as ${newUser.name}`);
+          showToast(isNewGoogleUser ? `Account created. Your city is set to ${newUser.city}; change it here if that is wrong` : `Signed in as ${newUser.name}`);
         }}
         onProfileUpdated={(updated) => {
           setUser(updated);

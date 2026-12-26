@@ -322,12 +322,17 @@ export function CheckoutPage({
               <BillLines pricing={cart.pricing} />
             </div>
 
-            <p className={`mt-3 text-[14px] ${cart.guardrails.diet_ok && cart.guardrails.allergens_ok ? 'text-veg' : 'text-danger'}`}>
-              {cart.guardrails.diet_ok && cart.guardrails.allergens_ok
+            <p className={`mt-3 text-[14px] ${cart.guardrails.issues.length === 0 ? 'text-veg' : 'text-danger'}`}>
+              {cart.guardrails.issues.length === 0
                 ? `Every dish checked: ${rulesPhrase(rules).toLowerCase()}`
                 : cart.guardrails.issues[0]}
             </p>
 
+            {!cart.guardrails.within_budget && (
+              <p role="note" className="mt-2 text-[14px] text-amber">
+                ₹{cart.pricing.total - user.budget} over your ₹{user.budget} budget.
+              </p>
+            )}
             {cart.requires_high_value_reconfirm && (
               <p role="note" className="mt-2 text-[14px] text-amber">
                 {highValueStep === 2

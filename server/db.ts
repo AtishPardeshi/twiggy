@@ -30,6 +30,11 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+export function closeDb(): void {
+  dbInstance?.close();
+  dbInstance = null;
+}
+
 function initSchema(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -289,6 +294,10 @@ function initSchema(db: DatabaseSync): void {
     if (!confCols.some((c) => c.name === col)) db.exec(`ALTER TABLE order_confirmations ADD COLUMN ${col} TEXT;`);
   }
   createPreviewInvalidationTriggers(db);
+  // Older versions issued tokens that never expired. Give those 30 days from now, and drop expired ones.
+  const inThirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare('UPDATE sessions SET expires_at = ? WHERE expires_at IS NULL').run(inThirtyDays);
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   const orderCols = db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>;
   const ordNames = new Set(orderCols.map((c) => c.name));
   if (!ordNames.has('discount')) {

@@ -889,13 +889,17 @@ export function GroupOrderDialog({
     }
   };
 
-  const handleImport = async () => {
+  /** Set when the import was refused because it would replace the host's own cart. */
+  const [cartInTheWay, setCartInTheWay] = useState(false);
+
+  const handleImport = async (replaceCart = false) => {
     const code = (joinCode || group?.code || '').trim().toUpperCase();
     if (!code) return;
     setLoading(true);
+    setCartInTheWay(false);
     setError('');
     try {
-      const res = await api.importGroup(code);
+      const res = await api.importGroup(code, replaceCart);
       const skipMsg =
         res.skipped.length > 0
           ? `. ${res.skipped.length} left out by your food rules`
@@ -903,6 +907,7 @@ export function GroupOrderDialog({
       onImportDone(`Group order ${code} added${skipMsg}`);
       onClose();
     } catch (err) {
+      setCartInTheWay((err as { code?: string }).code === 'CART_NOT_EMPTY');
       setError(err instanceof Error ? err.message : 'Could not import group order');
     } finally {
       setLoading(false);
@@ -938,6 +943,11 @@ export function GroupOrderDialog({
         {error && (
           <div role="alert" className="rounded-md bg-danger-soft px-3.5 py-2.5 text-[14px] text-danger">
             {error}
+            {cartInTheWay && (
+              <button type="button" onClick={() => handleImport(true)} disabled={loading} className="mt-1 block font-semibold underline">
+                Replace my order
+              </button>
+            )}
           </div>
         )}
 
@@ -968,7 +978,7 @@ export function GroupOrderDialog({
             <Button
               type="button"
               size="sm"
-              onClick={handleImport}
+              onClick={() => handleImport()}
               disabled={loading}
               className="mt-3 h-9 w-full rounded-md bg-[var(--ink)] text-[14px] font-semibold text-white hover:bg-[var(--ink)]/90"
             >
@@ -995,7 +1005,7 @@ export function GroupOrderDialog({
               type="button"
               variant="outline"
               size="sm"
-              onClick={handleImport}
+              onClick={() => handleImport()}
               disabled={!joinCode.trim() || loading}
               className="h-9 rounded-md border-[var(--border-strong)] px-4 text-[14px] font-semibold"
             >

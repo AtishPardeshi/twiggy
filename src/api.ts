@@ -88,8 +88,8 @@ export const api = {
   loginWithGoogle: (credential: string) =>
     apiFetch<{ token: string; user: UserProfile; is_new_user: boolean }>(
       '/api/auth/google',
+      // Sent with the current session, which is how an existing password account proves it may be linked
       { method: 'POST', body: JSON.stringify({ credential }) },
-      null,
     ),
 
   login: (email: string, password: string) =>
@@ -252,11 +252,11 @@ export const api = {
       null,
     ),
 
-  importGroup: (code: string) =>
+  importGroup: (code: string, replace_cart = false) =>
     apiFetch<{
       cart: CartView;
       skipped: Array<{ dish_name: string; participant_name: string; reason: string }>;
-    }>(`/api/group/${encodeURIComponent(code)}/import`, { method: 'POST' }),
+    }>(`/api/group/${encodeURIComponent(code)}/import`, { method: 'POST', body: JSON.stringify({ replace_cart }) }),
 
   getSafeSwaps: (restaurantId: string, dishId: string) =>
     apiFetch<{ alternatives: DishView[] }>(

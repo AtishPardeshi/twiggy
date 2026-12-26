@@ -5,6 +5,9 @@ import {
   CITY_COORDS,
   CONFIRMATION_TTL_MS,
   HIGH_VALUE_THRESHOLD_INR,
+  MAX_DELIVERY_KM,
+  ALL_ALLERGENS,
+  findCity,
   type ActiveRestrictions,
   type Allergen,
   type CartItemView,
@@ -36,6 +39,7 @@ import {
   hashCart,
   hashOrderState,
   normalizeAllergenList,
+  parseAllergenList,
 } from './security.js';
 
 export const orderEvents = new EventEmitter();
@@ -52,6 +56,43 @@ export class CommerceError extends Error {
     this.statusCode = statusCode;
     this.details = details;
   }
+}
+
+/** The supported city the user named. Refuses anything else instead of falling back to a default city. */
+export function requireCity(raw: string): string {
+  const city = findCity(raw);
+  if (!city) {
+    throw new CommerceError(
+      'UNSUPPORTED_CITY',
+      `Twiggy does not deliver in "${raw.trim().slice(0, 40)}" yet. Supported cities: ${ALL_CITIES.join(', ')}.`,
+      400,
+      { supported_cities: [...ALL_CITIES] },
+    );
+  }
+  return city;
+}
+
+/** Tracked allergens from user input. Refuses words Twiggy has no data for instead of dropping them. */
+export function requireAllergens(raw: string[]): Allergen[] {
+  const { allergens, unknown } = parseAllergenList(raw);
+  if (unknown.length > 0) {
+    throw new CommerceError(
+      'UNKNOWN_ALLERGEN',
+      `Twiggy cannot check for: ${unknown.map((u) => u.slice(0, 40)).join(', ')}. Dishes are only labelled for ${ALL_ALLERGENS.join(', ')}.`,
+      400,
+      { unknown, supported_allergens: ALL_ALLERGENS },
+    );
+  }
+  return allergens;
+}
+
+function outOfAreaError(restaurantName: string, distanceKm: number): CommerceError {
+  return new CommerceError(
+    'OUT_OF_DELIVERY_AREA',
+    `${restaurantName} is ${distanceKm} km from your delivery address. Twiggy delivers within ${MAX_DELIVERY_KM} km.`,
+    409,
+    { distance_km: distanceKm, max_delivery_km: MAX_DELIVERY_KM },
+  );
 }
 
 interface RawRestRow {
@@ -152,6 +193,10 @@ export function getDefaultChatState(): ChatState {
     last_order_id: null,
     high_value_step: 0,
     high_value_confirmation_id: null,
+    last_max_eta: null,
+    last_requested_quantity: null,
+    unverified_allergens: [],
+    pending_replace: null,
   };
 }
 
@@ -260,7 +305,7 @@ export function searchRestaurants(
 ): RestaurantView[] {
   const db = getDb();
   const restrictions = getEffectiveRestrictions(user, params.extra_allergens ?? []);
-  const targetCity = params.city || user.city;
+  const targetCity = !params.city ? user.city : params.city.trim().toLowerCase() === 'all' ? 'all' : requireCity(params.city);
   const openOnly = params.open_only !== undefined ? params.open_only : false;
   const limit = Math.min(Math.max(params.limit ?? 15, 1), 120);
 
@@ -301,7 +346,11 @@ export function searchRestaurants(
   }
 
   const q = params.query?.trim().toLowerCase() ?? '';
-  const qTokens = q ? q.split(/\s+/).filter((t) => t.length > 1 || /^\d+$/.test(t)) : [];
+  // "dosas" must also find "Masala Dosa".
+  const qTokens = q
+    ? q.split(/\s+/).filter((t) => t.length > 1 || /^\d+$/.test(t)).map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t))
+    : [];
+  const isFullMatch = (d: DishRecord) => qTokens.length > 0 && qTokens.every((t) => d.name.toLowerCase().includes(t));
 
   const scored: Array<{ view: RestaurantView; score: number }> = [];
 
@@ -311,12 +360,14 @@ export function searchRestaurants(
     if (params.pure_veg && !(dishes.length > 0 && dishes.every((d) => d.veg_type === 'veg'))) continue;
     const safeDishes: DishView[] = [];
     const matchingDishes: DishView[] = [];
+    let minPrep = Infinity;
 
     const restNumberMatch = r.id.match(/(\d+)$/)?.[1]?.replace(/^0+/, '') ?? '';
 
     for (const d of dishes) {
       const safety = evaluateDishSafety(restrictions.diet, restrictions.allergens, d);
       if (!safety.safe_for_user) continue;
+      minPrep = Math.min(minPrep, d.prep_minutes);
       if (params.veg_only && d.veg_type !== 'veg') continue;
       if (params.jain_only && !(d.jain_friendly && d.veg_type === 'veg')) continue;
 
@@ -350,7 +401,7 @@ export function searchRestaurants(
       matchingDishes.push(dishView);
     }
 
-    const minPrep = dishes.length > 0 ? Math.min(...dishes.map((d) => d.prep_minutes)) : 15;
+    if (minPrep === Infinity) minPrep = Math.min(...dishes.map((d) => d.prep_minutes), 30);
     const etaBase = estimateEtaMinutes(minPrep, r.lat, r.lng, user.lat, user.lng);
 
     // Filter out restaurants with zero matching safe dishes when dish-level filters are set.
@@ -379,7 +430,9 @@ export function searchRestaurants(
         : null;
 
     const sortedMatching = [...(matchingDishes.length > 0 ? matchingDishes : safeDishes)].sort(
-      (a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price,
+      (a, b) =>
+        Number(isFullMatch(b)) - Number(isFullMatch(a)) ||
+        b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price,
     );
 
     const restMeta = computeRestaurantMeta(r, avgSafePrice);
@@ -401,8 +454,8 @@ export function searchRestaurants(
       is_open: r.is_open,
       price_band: r.price_band,
       distance_km: etaBase.distance_km,
-      eta_minutes:
-        sortedMatching.length > 0 ? sortedMatching[0].eta_minutes : etaBase.eta_minutes,
+      deliverable: etaBase.distance_km <= MAX_DELIVERY_KM,
+      eta_minutes: etaBase.eta_minutes,
       min_prep_minutes: minPrep,
       safe_dish_count: safeDishes.length,
       matching_dish_count: matchingDishes.length,
@@ -414,9 +467,10 @@ export function searchRestaurants(
       top_safe_dishes: params.include_top_dishes ? sortedMatching.slice(0, 4) : undefined,
     };
 
-    let score = r.rating * 2 + (r.is_open ? 10 : -5);
+    let score = r.rating * 2 + (r.is_open ? 10 : -5) - (view.deliverable ? 0 : 40);
     if (matchingDishes.length > 0) score += Math.min(matchingDishes.length, 5);
     if (q) {
+      if (matchingDishes.some(isFullMatch)) score += 15;
       if (r.name.toLowerCase().includes(q) || r.id.toLowerCase() === q) score += 20;
       if (restNumberMatch && qTokens.includes(restNumberMatch)) score += 12;
     }
@@ -520,7 +574,8 @@ export function getMenu(
   });
 
   const safeCount = allViews.filter((d) => d.safe_for_user).length;
-  const minPrep = allViews.length > 0 ? Math.min(...allViews.map((d) => d.prep_minutes)) : 15;
+  const safePreps = allViews.filter((d) => d.safe_for_user).map((d) => d.prep_minutes);
+  const minPrep = Math.min(...(safePreps.length > 0 ? safePreps : allViews.map((d) => d.prep_minutes)), 30);
   const etaInfo = estimateEtaMinutes(minPrep, r.lat, r.lng, user.lat, user.lng);
   const avgSafePrice =
     safeCount > 0
@@ -547,6 +602,7 @@ export function getMenu(
       is_open: r.is_open,
       price_band: r.price_band,
       distance_km: etaInfo.distance_km,
+      deliverable: etaInfo.distance_km <= MAX_DELIVERY_KM,
       eta_minutes: etaInfo.eta_minutes,
       min_prep_minutes: minPrep,
       safe_dish_count: safeCount,
@@ -632,6 +688,7 @@ export function getSafeAlternatives(
       user.lat,
       user.lng,
     );
+    if (eta.distance_km > MAX_DELIVERY_KM) continue;
     results.push({
       ...d,
       restaurant_name: row.restaurant_name,
@@ -740,9 +797,9 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
   }
 
   const maxPrep = items.length > 0 ? Math.max(...items.map((i) => i.prep_minutes)) : 0;
-  const etaMinutes = first
-    ? estimateEtaMinutes(maxPrep, first.r_lat, first.r_lng, user.lat, user.lng).eta_minutes
-    : null;
+  const eta = first ? estimateEtaMinutes(maxPrep, first.r_lat, first.r_lng, user.lat, user.lng) : null;
+  const deliverable = !eta || eta.distance_km <= MAX_DELIVERY_KM;
+  if (first && eta && !deliverable) issues.push(outOfAreaError(first.restaurant_name, eta.distance_km).message);
 
   return {
     user_id: user.id,
@@ -752,13 +809,14 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
     items,
     item_count: itemCount,
     pricing,
-    eta_minutes: etaMinutes,
+    eta_minutes: eta?.eta_minutes ?? null,
     delivery_address: user.address,
     requires_high_value_reconfirm: pricing.total > HIGH_VALUE_THRESHOLD_INR,
     guardrails: {
       diet_ok: dietOk,
       allergens_ok: allergensOk,
       restaurant_open: restaurantOpen,
+      deliverable,
       within_budget: pricing.total <= user.budget,
       issues: [...new Set(issues)],
     },
@@ -798,12 +856,13 @@ export function addToCart(
   const db = getDb();
   const row = db
     .prepare(`
-      SELECT d.*, r.name as restaurant_name, r.is_open as restaurant_is_open, r.city as restaurant_city
+      SELECT d.*, r.name as restaurant_name, r.is_open as restaurant_is_open,
+             r.lat as restaurant_lat, r.lng as restaurant_lng
       FROM dishes d
       JOIN restaurants r ON r.id = d.restaurant_id
       WHERE UPPER(d.id) = UPPER(?)
     `)
-    .get(dishId.trim()) as (RawDishRow & { restaurant_city: string }) | undefined;
+    .get(dishId.trim()) as RawDishRow | undefined;
 
   if (!row) {
     throw new CommerceError('DISH_NOT_FOUND', `Dish "${dishId}" not found.`, 404);
@@ -844,6 +903,9 @@ export function addToCart(
     });
   }
 
+  const { distance_km } = estimateEtaMinutes(dish.prep_minutes, row.restaurant_lat!, row.restaurant_lng!, user.lat, user.lng);
+  if (distance_km > MAX_DELIVERY_KM) throw outOfAreaError(row.restaurant_name ?? 'This restaurant', distance_km);
+
   const currentCart = viewCart(user, options.extra_allergens);
   if (
     currentCart.restaurant_id &&
@@ -864,6 +926,8 @@ export function addToCart(
       );
     }
     clearCart(user);
+  } else if ((currentCart.items.find((i) => i.dish_id === dish.id)?.quantity ?? 0) + quantity > 50) {
+    throw new CommerceError('INVALID_QUANTITY', `At most 50 of ${dish.name} can be in one order.`);
   }
 
   const now = new Date().toISOString();
@@ -1031,10 +1095,8 @@ export function createAddress(
   input: { label: string; address: string; city: string; set_default?: boolean },
 ): SavedAddress[] {
   const db = getDb();
-  const cityKey =
-    Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === input.city.trim().toLowerCase()) ??
-    user.city;
-  const coords = CITY_COORDS[cityKey] ?? CITY_COORDS.Bengaluru;
+  const cityKey = requireCity(input.city);
+  const coords = CITY_COORDS[cityKey];
   const id = generateId('addr');
   const now = new Date().toISOString();
   const makeDefault = Boolean(input.set_default) || listAddresses(user).length === 0;
@@ -1153,6 +1215,9 @@ function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPrev
       { issues: cart.guardrails.issues },
     );
   }
+  if (!cart.guardrails.deliverable) {
+    throw new CommerceError('OUT_OF_DELIVERY_AREA', cart.guardrails.issues.join(' '), 409);
+  }
 
   const restrictions = getEffectiveRestrictions(user, extraAllergens);
   const confirmationId = generateId('cnf');
@@ -1161,8 +1226,7 @@ function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPrev
   const orderState = hashOrderState({
     user_id: user.id,
     cart_hash: cartHash,
-    total: cart.pricing.total,
-    promo_code: cart.pricing.promo_code,
+    pricing: cart.pricing,
     address: deliveryAddress,
   });
   const now = Date.now();
@@ -1186,9 +1250,11 @@ function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPrev
     new Date(now).toISOString(),
   );
 
-  const message = requiresHighValue
+  const overBy = Math.max(0, cart.pricing.total - user.budget);
+  const budgetWarning = overBy > 0 ? `This is ₹${overBy} over your ₹${user.budget} budget. ` : '';
+  const message = budgetWarning + (requiresHighValue
     ? `This order totals ₹${cart.pricing.total}, which is above ₹${HIGH_VALUE_THRESHOLD_INR}. Please explicitly confirm twice before I place it.`
-    : `Ready to place your order from ${cart.restaurant_name} for ₹${cart.pricing.total}. Reply "yes" to confirm.`;
+    : `Ready to place your order from ${cart.restaurant_name} for ₹${cart.pricing.total}. Reply "yes" to confirm.`);
 
   return {
     confirmation_id: confirmationId,
@@ -1203,6 +1269,7 @@ function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPrev
     eta_minutes: cart.eta_minutes ?? 25,
     requires_high_value_reconfirm: requiresHighValue,
     high_value_threshold: HIGH_VALUE_THRESHOLD_INR,
+    budget: { limit: user.budget, within_budget: overBy === 0, over_by: overBy },
     guardrail_summary: {
       diet_checked: restrictions.diet,
       allergens_checked: restrictions.allergens,
@@ -1309,6 +1376,9 @@ export function placeOrder(
         422,
       );
     }
+    if (!cart.guardrails.deliverable) {
+      throw new CommerceError('OUT_OF_DELIVERY_AREA', cart.guardrails.issues.join(' '), 409);
+    }
 
     // Force delivery address strictly from authenticated user's DB profile (immune to injection).
     const lockedAddress = lockedDeliveryAddress(user);
@@ -1317,8 +1387,7 @@ export function placeOrder(
     const currentState = hashOrderState({
       user_id: user.id,
       cart_hash: hashCart(cart.restaurant_id, cart.items),
-      total: cart.pricing.total,
-      promo_code: cart.pricing.promo_code,
+      pricing: cart.pricing,
       address: lockedAddress,
     });
     if (currentState !== conf.order_state) throw orderChangedError(null);
@@ -1465,11 +1534,14 @@ export function hydrateOrderRow(orderRow: Record<string, unknown>): OrderView {
 
   const status = String(orderRow.status) as OrderStatus;
   const eta = Number(orderRow.eta_minutes);
+  // Built from the same two parts as the estimate at checkout: kitchen time, then travel time.
+  const prep = Math.max(0, ...itemRows.map((i) => i.prep_minutes));
+  const travel = Math.min(eta, Math.max(4, eta - prep));
   const remainingMap: Record<OrderStatus, number> = {
     PLACED: eta,
-    ACCEPTED: Math.max(5, Math.round(eta * 0.85)),
-    PREPARING: Math.max(5, Math.round(eta * 0.6)),
-    OUT_FOR_DELIVERY: Math.max(2, Math.round(eta * 0.25)),
+    ACCEPTED: eta,
+    PREPARING: travel + Math.round((eta - travel) / 2),
+    OUT_FOR_DELIVERY: travel,
     DELIVERED: 0,
     CANCELLED: 0,
   };
@@ -1554,10 +1626,13 @@ export function cancelOrder(user: UserProfile, orderId: string, reason = 'Cancel
   const nowIso = new Date(nowMs).toISOString();
   db.exec('BEGIN;');
   try {
-    db.prepare(`
+    const changed = db.prepare(`
       UPDATE orders SET status = 'CANCELLED', updated_at = ?, status_updated_at_ms = ?
-      WHERE id = ? AND user_id = ?
-    `).run(nowIso, nowMs, order.id, user.id);
+      WHERE id = ? AND user_id = ? AND status IN ('PLACED', 'ACCEPTED', 'PREPARING')
+    `).run(nowIso, nowMs, order.id, user.id).changes;
+    if (!changed) {
+      throw new CommerceError('ORDER_CANNOT_CANCEL', `Order ${order.id} just left the kitchen and cannot be cancelled.`, 409);
+    }
     db.prepare(`
       INSERT INTO order_events (order_id, status, note, timestamp)
       VALUES (?, 'CANCELLED', ?, ?)
@@ -1762,7 +1837,6 @@ export function getGroupOrder(code: string): GroupOrderView {
   const subtotal = items.reduce((s, i) => s + i.line_total, 0);
   return {
     code: row.code,
-    host_user_id: row.host_user_id,
     host_name: row.host_name,
     city: row.city,
     restaurant_id: row.restaurant_id,
@@ -1795,6 +1869,9 @@ export function addGroupOrderItem(
       404,
     );
   }
+  if (group.items.length >= 100) {
+    throw new CommerceError('GROUP_FULL', 'This group order already has 100 entries.', 409);
+  }
   const dish = rowToDish(dishRow);
   const now = new Date().toISOString();
   db.prepare(`
@@ -1816,13 +1893,22 @@ export function addGroupOrderItem(
   return getGroupOrder(group.code);
 }
 
-export function importGroupOrderToCart(user: UserProfile, code: string): {
+export function importGroupOrderToCart(user: UserProfile, code: string, replaceCart = false): {
   cart: CartView;
   skipped: Array<{ dish_name: string; participant_name: string; reason: string }>;
 } {
   const group = getGroupOrder(code);
-  if (group.host_user_id !== user.id) {
+  const host = getDb().prepare('SELECT host_user_id FROM group_orders WHERE code = ?').get(group.code) as { host_user_id: string };
+  if (host.host_user_id !== user.id) {
     throw new CommerceError('FORBIDDEN', 'Only the group host can import this group order.', 403);
+  }
+  const current = viewCart(user);
+  if (current.items.length > 0 && !replaceCart) {
+    throw new CommerceError(
+      'CART_NOT_EMPTY',
+      `Your cart already has ${current.item_count} item(s) from ${current.restaurant_name}. Importing the group order replaces them.`,
+      409,
+    );
   }
   const skipped: Array<{ dish_name: string; participant_name: string; reason: string }> = [];
   clearCart(user);
