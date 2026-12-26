@@ -601,6 +601,7 @@ interface LiveTurn {
 const MAX_LLM_STEPS = 6;
 const ACT_NOW =
   'The request was specific enough. Do not ask for preferences: add the best real match with add_to_cart, or, if none fits, say so and list up to three dishes from the tool results with their prices.';
+const ANSWER_NOW = 'Stop looking things up. Answer the user now from the tool results above, with prices for any dish you name.';
 const LLM_TIMEOUT_MS = Number(process.env.LLM_TIMEOUT_MS || 30_000);
 /** How long one chat turn may wait for rate limits, all together, before it falls back to the local planner. */
 const LLM_RETRY_MAX_WAIT_MS = Number(process.env.LLM_RETRY_MAX_WAIT_MS || 8_000);
@@ -705,6 +706,8 @@ async function tryLiveLlmTurn(params: {
         { role: 'user', parts: [{ text: userMessage }] },
       ];
       for (let step = 0; step < MAX_LLM_STEPS; step++) {
+        const last = step === MAX_LLM_STEPS - 1;
+        if (last) contents.push({ role: 'user', parts: [{ text: ANSWER_NOW }] });
         const resp = await postLlm(
           label,
           `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
@@ -713,7 +716,7 @@ async function tryLiveLlmTurn(params: {
             systemInstruction: { parts: [{ text: systemText }] },
             contents,
             tools: [{ functionDeclarations }],
-            ...(specific && step === 0 ? { toolConfig: { functionCallingConfig: { mode: 'ANY' } } } : {}),
+            ...(last || (specific && step === 0) ? { toolConfig: { functionCallingConfig: { mode: last ? 'NONE' : 'ANY' } } } : {}),
             generationConfig: { temperature: 0.2 },
           },
           apiKey,
@@ -739,7 +742,7 @@ async function tryLiveLlmTurn(params: {
         const fnCalls = parts.filter((p) => p.functionCall);
         if (fnCalls.length === 0) {
           const text = parts.filter((p) => !p.thought).map((p) => p.text ?? '').join('').trim();
-          if (stalls(text)) {
+          if (!last && stalls(text)) {
             contents.push({ role: 'model', parts }, { role: 'user', parts: [{ text: ACT_NOW }] });
             continue;
           }
@@ -771,11 +774,13 @@ async function tryLiveLlmTurn(params: {
     ];
 
     for (let step = 0; step < MAX_LLM_STEPS; step++) {
+      const last = step === MAX_LLM_STEPS - 1;
+      if (last) messages.push({ role: 'system', content: ANSWER_NOW });
       const resp = await postLlm(
         label,
         endpoint,
         { Authorization: `Bearer ${apiKey}` },
-        { model, messages, tools, temperature: 0.2, ...(specific && step === 0 ? { tool_choice: 'required' } : {}), ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
+        { model, messages, tools, temperature: 0.2, ...(last || (specific && step === 0) ? { tool_choice: last ? 'none' : 'required' } : {}), ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
         apiKey,
         waited,
       );
@@ -803,7 +808,7 @@ async function tryLiveLlmTurn(params: {
       const toolCalls = msg?.tool_calls ?? [];
       if (toolCalls.length === 0) {
         const text = (msg?.content ?? '').trim();
-        if (stalls(text)) {
+        if (!last && stalls(text)) {
           messages.push({ role: 'assistant', content: text }, { role: 'system', content: ACT_NOW });
           continue;
         }

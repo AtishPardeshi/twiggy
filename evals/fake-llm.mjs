@@ -16,6 +16,7 @@ const SCENARIOS = {
   'scenario-pick': [{ name: 'add_to_cart', args: { dish_id: 'D0001' } }, { say: 'Added.' }],
   'scenario-ask': [{ say: 'What cuisine would you like?' }],
   'scenario-limit': [{ limit: 1 }, { say: 'What cuisine would you like?' }],
+  'scenario-search': [],
   'scenario-quota': [{ limit: 3600 }],
 };
 let limited = 0;
@@ -57,17 +58,19 @@ globalThis.fetch = async (input, init) => {
   }
 
   if (host === 'api.openai.com') {
-    const { messages, tools } = JSON.parse(init.body);
+    const { messages, tools, tool_choice } = JSON.parse(init.body);
     const user = messages.map((m) => m.role).lastIndexOf('user');
-    const scenario = SCENARIOS[messages[user].content.match(/scenario-\w+/)?.[0]];
+    let scenario = SCENARIOS[messages[user].content.match(/scenario-\w+/)?.[0]];
     if (scenario) {
+      // Keeps searching for as long as it is allowed to call tools.
+      if (scenario.length === 0) scenario = tool_choice === 'none' ? [{ say: 'I searched and found no pizza.' }] : [{ name: 'search_restaurants', args: {} }];
       let i = messages.length - 1 - user - messages.slice(user + 1).filter((m) => m.role === 'assistant').length;
-      const { limit } = scenario[0].limit ? scenario[0] : scenario[i];
+      const { limit } = scenario[0].limit ? scenario[0] : (scenario[i] ?? scenario[0]);
       if (limit && (limit > 60 || limited++ === 0)) {
         return new Response('{"error":{"message":"Rate limit reached"}}', { status: 429, headers: { 'retry-after': String(limit) } });
       }
       if (scenario[0].limit) i = 1;
-      const { say, ...call } = scenario[i];
+      const { say, ...call } = scenario[i] ?? scenario[0];
       return json({
         usage: { prompt_tokens: 10, completion_tokens: 5 },
         choices: [{ message: say ? { content: say } : { content: null, tool_calls: [{ id: 's1', function: { name: call.name, arguments: JSON.stringify(call.args) } }] } }],

@@ -431,6 +431,12 @@ async function liveModel(srv: Server): Promise<void> {
     assert.doesNotMatch(r.reply, /Would you prefer/);
     assert.equal(r.awaiting_confirmation, true);
   });
+  await check('Live model: one that only searches is made to answer before its steps run out', async () => {
+    const u = await User.create(srv);
+    const r = await u.chat('scenario-search');
+    assert.deepEqual([r.provider, r.llm_fallback_reason], ['openai', undefined]);
+    assert.match(r.reply, /found no pizza/);
+  });
   await check('Live model: the quantity asked for survives picking an alternative', async () => {
     const u = await User.create(srv);
     await u.chat('scenario-none, 4 pizzas');
