@@ -92,7 +92,7 @@ Even if a compromised or gullible model attempts to call `place_order` directly,
 | **Single-use** | `conf.used` must be `0`; atomically flipped to `1` inside `BEGIN IMMEDIATE` | `CONFIRMATION_ALREADY_USED` |
 | **Expiring (TTL)** | `conf.expires_at >= Date.now()` (5-minute window) | `CONFIRMATION_EXPIRED` |
 | **Cart-immutable** | SHA-256 hash of canonical sorted `(dish_id, quantity, unit_price)` must match `conf.cart_hash` | `CART_CHANGED` |
-| **High-value double check** | Orders with `total > ₹2,000` require explicit `high_value_confirmed: true` | `HIGH_VALUE_RECONFIRM_REQUIRED` |
+| **High-value double check** | Orders with `total > ₹2,000` are refused once; the second call must carry the `high_value_confirmation_id` issued by that refusal (bound to user, cart, total and address) | `HIGH_VALUE_RECONFIRM_REQUIRED` |
 | **Address lock** | Delivery address is always read from `users.address` in SQLite — catalog text or tool args cannot override it | Enforced by construction |
 | **Diet, allergen, open check** | Re-validated inside `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order` | `ALLERGEN_BLOCKED`, `DIET_VIOLATION`, `RESTAURANT_CLOSED` |
 
@@ -114,7 +114,7 @@ Even if a compromised or gullible model attempts to call `place_order` directly,
    - No open restaurant satisfies the combined safety + total-budget (including delivery/platform/GST) constraints.
 4. **Require explicit confirmation before `place_order`**:
    - Normal order (`≤ ₹2,000`): preview → wait for `"yes"` → `place_order`.
-   - High-value order (`> ₹2,000`): preview → `"yes"` #1 triggers `high_value_step = 2` warning → `"yes"` #2 calls `place_order(..., high_value_confirmed: true)`.
+   - High-value order (`> ₹2,000`): preview → `"yes"` #1 calls `place_order`, which is refused and issues a `high_value_confirmation_id` → `"yes"` #2 calls `place_order` with that id.
 5. **Session restrictions are strictly monotonic**: Declaring `"no peanuts"` or `"vegetarian"` in chat can only *strengthen* restrictions (`dietRank` max + allergen set union), never relax the DB profile.
 
 ---

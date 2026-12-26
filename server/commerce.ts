@@ -31,8 +31,10 @@ import {
   estimateEtaMinutes,
   evaluateDishSafety,
   generateId,
+  generateOpaqueToken,
   generateShareCode,
   hashCart,
+  hashHighValueState,
   normalizeAllergenList,
 } from './security.js';
 
@@ -149,6 +151,7 @@ export function getDefaultChatState(): ChatState {
     pending_clarification: null,
     last_order_id: null,
     high_value_step: 0,
+    high_value_confirmation_id: null,
   };
 }
 
@@ -1174,7 +1177,8 @@ export function placeOrder(
   user: UserProfile,
   params: {
     confirmation_id: string;
-    high_value_confirmed?: boolean;
+    /** Issued by the first, refused attempt above the threshold. Never accepted before that refusal. */
+    high_value_confirmation_id?: string;
     payment_method?: PaymentMethod;
     special_instructions?: string;
     extra_allergens?: Allergen[];
@@ -1194,6 +1198,7 @@ export function placeOrder(
   const nowIso = new Date(nowMs).toISOString();
 
   db.exec('BEGIN IMMEDIATE;');
+  let committed = false;
   try {
     const conf = db
       .prepare('SELECT * FROM order_confirmations WHERE confirmation_id = ?')
@@ -1206,6 +1211,8 @@ export function placeOrder(
           total: number;
           requires_high_value_reconfirm: number;
           used: number;
+          high_value_confirmation_id: string | null;
+          high_value_state: string | null;
           expires_at: string;
         }
       | undefined;
@@ -1267,23 +1274,46 @@ export function placeOrder(
       );
     }
 
-    if (cart.pricing.total > HIGH_VALUE_THRESHOLD_INR && !params.high_value_confirmed) {
-      throw new CommerceError(
-        'HIGH_VALUE_RECONFIRM_REQUIRED',
-        `Order total ₹${cart.pricing.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Second explicit confirmation is required (high_value_confirmed: true).`,
-        409,
-        {
-          total: cart.pricing.total,
-          threshold: HIGH_VALUE_THRESHOLD_INR,
-        },
-      );
-    }
-
     // Force delivery address strictly from authenticated user's DB profile (immune to injection).
     const profileRow = db
       .prepare('SELECT address FROM users WHERE id = ?')
       .get(user.id) as { address: string } | undefined;
     const lockedAddress = profileRow?.address || user.address;
+
+    // Above the threshold the first attempt is always refused. The refusal issues an id bound to this user,
+    // cart, total and address, so no single call (or batch of identical calls) can place the order.
+    const isHighValue = cart.pricing.total > HIGH_VALUE_THRESHOLD_INR;
+    if (isHighValue) {
+      const highValueState = hashHighValueState({
+        user_id: user.id,
+        cart_hash: currentHash,
+        total: cart.pricing.total,
+        address: lockedAddress,
+      });
+      const issuedForThisState =
+        conf.high_value_confirmation_id !== null && conf.high_value_state === highValueState;
+      if (!issuedForThisState || params.high_value_confirmation_id !== conf.high_value_confirmation_id) {
+        const highValueId = issuedForThisState
+          ? conf.high_value_confirmation_id
+          : generateOpaqueToken('hvc');
+        db.prepare(
+          'UPDATE order_confirmations SET high_value_confirmation_id = ?, high_value_state = ? WHERE confirmation_id = ?',
+        ).run(highValueId, highValueState, confirmationId);
+        db.exec('COMMIT;');
+        committed = true;
+        throw new CommerceError(
+          'HIGH_VALUE_RECONFIRM_REQUIRED',
+          `Order total ₹${cart.pricing.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Not placed yet: ask the user to confirm a second time, then call place_order again with the same confirmation_id and this high_value_confirmation_id.`,
+          409,
+          {
+            total: cart.pricing.total,
+            threshold: HIGH_VALUE_THRESHOLD_INR,
+            delivery_address: lockedAddress,
+            high_value_confirmation_id: highValueId,
+          },
+        );
+      }
+    }
 
     const orderId = `ORD_${Date.now().toString(36).toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const safeInstructions = (params.special_instructions ?? '').slice(0, 200);
@@ -1314,7 +1344,7 @@ export function placeOrder(
       lockedAddress,
       cart.eta_minutes ?? 25,
       confirmationId,
-      params.high_value_confirmed ? 1 : 0,
+      isHighValue ? 1 : 0,
       params.payment_method ?? 'UPI_DEMO',
       safeInstructions,
       nowIso,
@@ -1359,6 +1389,7 @@ export function placeOrder(
     );
 
     db.exec('COMMIT;');
+    committed = true;
 
     const order = getOrderById(user, orderId);
     orderEvents.emit('order_update', order);
@@ -1366,7 +1397,7 @@ export function placeOrder(
     orderEvents.emit(`user:${user.id}`, order);
     return order;
   } catch (err) {
-    db.exec('ROLLBACK;');
+    if (!committed) db.exec('ROLLBACK;');
     throw err;
   }
 }

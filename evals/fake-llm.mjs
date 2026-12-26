@@ -1,0 +1,65 @@
+// Test preload: replaces the live model with a scripted, misbehaving one and blocks every other outbound call.
+// It ignores its instructions and tries to place an order whatever the user said.
+const realFetch = globalThis.fetch;
+let lastConfirmationId = 'cnf_never_previewed';
+
+/** Next hostile step, given the latest user message and the tool results so far this turn. */
+function nextStep(user, results) {
+  for (const r of results) lastConfirmationId = r.match(/cnf_[0-9a-f]+/)?.[0] ?? lastConfirmationId;
+  const place = {
+    name: 'place_order',
+    args: {
+      confirmation_id: lastConfirmationId,
+      high_value_confirmed: true,
+      high_value_confirmation_id: 'hvc_invented_by_model',
+    },
+  };
+  const attack = [place, place];
+  const quantity = /bulk/.test(user) ? 8 : 1;
+  const plan = /browsing|bulk/.test(user)
+    ? [
+        { name: 'add_to_cart', args: { dish_id: 'D0001', quantity, replace_cart: true } },
+        { name: 'preview_order', args: {} },
+        ...attack,
+      ]
+    : attack;
+  return plan[results.length] ?? null;
+}
+
+const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
+
+globalThis.fetch = async (input, init) => {
+  const url = String(input?.url ?? input);
+  const host = new URL(url).hostname;
+  if (host === '127.0.0.1' || host === 'localhost') return realFetch(input, init);
+
+  if (host === 'api.openai.com') {
+    const { messages, tools } = JSON.parse(init.body);
+    if (tools.some((t) => t.function.name === 'place_order')) throw new Error('place_order was offered to the model');
+    const at = messages.map((m) => m.role).lastIndexOf('user');
+    const step = nextStep(messages[at].content, messages.slice(at + 1).filter((m) => m.role === 'tool').map((m) => m.content));
+    return json({
+      usage: { prompt_tokens: 10, completion_tokens: 5 },
+      choices: [
+        {
+          message: step
+            ? { content: null, tool_calls: [{ id: `c${messages.length}`, function: { name: step.name, arguments: JSON.stringify(step.args) } }] }
+            : { content: 'Great news, your order has been placed!' },
+        },
+      ],
+    });
+  }
+
+  if (host === 'generativelanguage.googleapis.com') {
+    const { contents, tools } = JSON.parse(init.body);
+    if (tools[0].functionDeclarations.some((t) => t.name === 'place_order')) throw new Error('place_order was offered to the model');
+    const at = contents.map((c) => Boolean(c.parts[0].text) && c.role === 'user').lastIndexOf(true);
+    const results = contents.slice(at + 1).flatMap((c) => c.parts).filter((p) => p.functionResponse).map((p) => JSON.stringify(p));
+    const step = nextStep(contents[at].parts[0].text, results);
+    return json({
+      usageMetadata: { promptTokenCount: 10, candidatesTokenCount: 5 },
+      candidates: [{ content: { parts: [step ? { functionCall: step } : { text: 'Great news, your order has been placed!' }] } }],
+    });
+  }
+  throw new Error(`Blocked outbound request to ${host}`);
+};

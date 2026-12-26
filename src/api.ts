@@ -203,13 +203,13 @@ export const api = {
 
   placeOrder: (
     confirmation_id: string,
-    high_value_confirmed?: boolean,
+    high_value_confirmation_id?: string,
     payment_method?: PaymentMethod,
     special_instructions?: string,
   ) =>
     apiFetch<{ order: OrderView }>('/api/orders', {
       method: 'POST',
-      body: JSON.stringify({ confirmation_id, high_value_confirmed, payment_method, special_instructions }),
+      body: JSON.stringify({ confirmation_id, high_value_confirmation_id, payment_method, special_instructions }),
     }),
 
   listOrders: () => apiFetch<{ orders: OrderView[] }>('/api/orders'),

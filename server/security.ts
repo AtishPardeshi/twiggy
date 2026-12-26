@@ -314,3 +314,11 @@ export function hashCart(restaurantId: string | null, items: Pick<CartItemView, 
   });
   return crypto.createHash('sha256').update(canonical).digest('hex');
 }
+
+/** Fingerprint of everything a second (high-value) confirmation agrees to. Any change needs a new one. */
+export function hashHighValueState(state: { user_id: string; cart_hash: string; total: number; address: string }): string {
+  return crypto
+    .createHash('sha256')
+    .update(JSON.stringify([state.user_id, state.cart_hash, state.total, state.address]))
+    .digest('hex');
+}

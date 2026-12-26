@@ -151,6 +151,8 @@ function initSchema(db: DatabaseSync): void {
       total INTEGER NOT NULL,
       requires_high_value_reconfirm INTEGER NOT NULL DEFAULT 0,
       used INTEGER NOT NULL DEFAULT 0,
+      high_value_confirmation_id TEXT,
+      high_value_state TEXT,
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -279,6 +281,10 @@ function initSchema(db: DatabaseSync): void {
   const cartCols = db.prepare('PRAGMA table_info(carts)').all() as Array<{ name: string }>;
   if (!cartCols.some((c) => c.name === 'promo_code')) {
     db.exec('ALTER TABLE carts ADD COLUMN promo_code TEXT;');
+  }
+  const confCols = db.prepare('PRAGMA table_info(order_confirmations)').all() as Array<{ name: string }>;
+  for (const col of ['high_value_confirmation_id', 'high_value_state']) {
+    if (!confCols.some((c) => c.name === col)) db.exec(`ALTER TABLE order_confirmations ADD COLUMN ${col} TEXT;`);
   }
   const orderCols = db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>;
   const ordNames = new Set(orderCols.map((c) => c.name));

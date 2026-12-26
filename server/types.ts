@@ -291,6 +291,8 @@ export interface ChatState {
   pending_clarification: string | null;
   last_order_id: string | null;
   high_value_step: number; // 0 none, 1 first confirm shown, 2 re-confirm requested
+  /** Issued by the server when it refused the first attempt; needed for the second. */
+  high_value_confirmation_id: string | null;
   last_candidates?: Array<{
     dish_id: string;
     name: string;

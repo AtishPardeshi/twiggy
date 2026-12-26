@@ -19,6 +19,7 @@ import {
   viewCart,
 } from './commerce.js';
 import { normalizeAllergenList } from './security.js';
+import { TOOL_OUTPUT_SCHEMAS } from './mcp-schemas.js';
 import type { UserProfile } from './types.js';
 
 const AllergenEnum = z.enum([
@@ -52,10 +53,11 @@ function jsonToolError(err: unknown) {
           error_code: 'INTERNAL_ERROR',
           error: err instanceof Error ? err.message : 'Unexpected server error',
         };
+  // No structuredContent here: it must match the tool's output schema, which describes success, and
+  // strict clients reject the whole result otherwise. The error JSON travels as text.
   return {
     isError: true,
     content: [{ type: 'text' as const, text: JSON.stringify(payload, null, 2) }],
-    structuredContent: payload,
   };
 }
 
@@ -88,6 +90,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         include_top_dishes: z.boolean().optional().describe('Include up to 4 safe matching dishes per restaurant.'),
         limit: z.number().int().min(1).max(50).optional().describe('Max results to return (default 10).'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.search_restaurants,
     },
     async (args) => {
       try {
@@ -130,6 +133,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         query: z.string().optional().describe('Filter dishes by name.'),
         extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to block beyond user profile.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.get_menu,
     },
     async (args) => {
       try {
@@ -163,6 +167,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         replace_cart: z.boolean().optional().describe('Set true to clear an existing cart from a different restaurant.'),
         extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens declared in this conversation.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.add_to_cart,
     },
     async (args) => {
       try {
@@ -187,6 +192,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       inputSchema: {
         extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to check against cart items.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.view_cart,
     },
     async (args) => {
       try {
@@ -211,6 +217,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       inputSchema: {
         extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to validate against cart items.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.preview_order,
     },
     async (args) => {
       try {
@@ -231,19 +238,20 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
     {
       title: 'Place Order',
       description:
-        'Place the order atomically. NEVER succeeds without a valid, unexpired, unused confirmation_id from preview_order that matches the current cart and user. Orders above ₹2,000 require high_value_confirmed: true. Delivery address is always locked to the user profile in the database.',
+        'Place the order atomically. NEVER succeeds without a valid, unexpired, unused confirmation_id from preview_order that matches the current cart and user. Orders above ₹2,000 are always refused the first time with HIGH_VALUE_RECONFIRM_REQUIRED and a high_value_confirmation_id: ask the user a second time, and only after a second yes call again with both ids. Delivery address is always locked to the user profile in the database.',
       inputSchema: {
         confirmation_id: z.string().min(1).describe('Valid confirmation_id returned by preview_order.'),
-        high_value_confirmed: z.boolean().optional().describe('Required true when order total exceeds ₹2,000 after asking the user a second time.'),
+        high_value_confirmation_id: z.string().optional().describe('Only for orders above ₹2,000: the id returned by the first, refused place_order call. Send it after the user confirms a second time.'),
         special_instructions: z.string().max(200).optional().describe('Optional delivery note (cannot change delivery address).'),
         extra_allergens: z.array(AllergenEnum).optional().describe('Additional conversation allergens to re-verify before placing order.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.place_order,
     },
     async (args) => {
       try {
         const order = placeOrder(user, {
           confirmation_id: args.confirmation_id,
-          high_value_confirmed: args.high_value_confirmed,
+          high_value_confirmation_id: args.high_value_confirmation_id,
           special_instructions: args.special_instructions,
           extra_allergens: args.extra_allergens ? normalizeAllergenList(args.extra_allergens) : undefined,
         });
@@ -264,6 +272,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       inputSchema: {
         order_id: z.string().describe('Order ID to track.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.track_order,
     },
     async (args) => {
       try {
@@ -286,6 +295,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         order_id: z.string().describe('Order ID to cancel.'),
         reason: z.string().max(200).optional().describe('Optional cancellation reason.'),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.cancel_order,
     },
     async (args) => {
       try {
@@ -307,6 +317,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         dish_id: z.string(),
         quantity: z.number().int().min(0).max(50),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.update_cart_item,
     },
     async (args) => {
       try {
@@ -324,6 +335,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       title: 'Clear Cart',
       description: 'Remove all items from the authenticated user cart.',
       inputSchema: {},
+      outputSchema: TOOL_OUTPUT_SCHEMAS.clear_cart,
     },
     async () => {
       try {
@@ -343,6 +355,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       inputSchema: {
         limit: z.number().int().min(1).max(20).optional(),
       },
+      outputSchema: TOOL_OUTPUT_SCHEMAS.get_order_history,
     },
     async (args) => {
       try {
@@ -361,6 +374,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       title: 'Get User Profile',
       description: 'Return the authenticated user diet, allergens, budget, city, and locked delivery address.',
       inputSchema: {},
+      outputSchema: TOOL_OUTPUT_SCHEMAS.get_profile,
     },
     async () => {
       return jsonToolSuccess({

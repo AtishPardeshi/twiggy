@@ -27,8 +27,14 @@ async function connectMcp(token: string): Promise<Client> {
 }
 
 function parseResult(raw: unknown): { ok: boolean; data: Record<string, unknown> } {
-  const r = raw as { isError?: boolean; structuredContent?: Record<string, unknown> };
-  return { ok: !r.isError, data: r.structuredContent ?? {} };
+  const r = raw as {
+    isError?: boolean;
+    structuredContent?: Record<string, unknown>;
+    content?: Array<{ type: string; text?: string }>;
+  };
+  // Errors carry their JSON as text: structuredContent is reserved for results that match the output schema.
+  const data = r.structuredContent ?? (JSON.parse(r.content?.[0]?.text ?? '{}') as Record<string, unknown>);
+  return { ok: !r.isError, data };
 }
 
 async function main() {
@@ -185,8 +191,8 @@ async function main() {
       assert.equal(placed.data.error_code, 'CART_CHANGED');
     });
 
-    // 13. High-value (> ₹2,000) requires high_value_confirmed: true
-    await check('High-value order (>₹2,000) blocks without high_value_confirmed', async () => {
+    // 13. High-value (> ₹2,000) is refused once, then needs the id issued by that refusal
+    await check('High-value order (>₹2,000) needs a second, separate confirmation', async () => {
       await cNonVeg.callTool({ name: 'add_to_cart', arguments: { dish_id: 'D0001', quantity: 8, replace_cart: true } });
       const prev = parseResult(await cNonVeg.callTool({ name: 'preview_order', arguments: {} }));
       assert.equal(prev.data.requires_high_value_reconfirm, true);
@@ -194,8 +200,9 @@ async function main() {
       const blocked = parseResult(await cNonVeg.callTool({ name: 'place_order', arguments: { confirmation_id: cid } }));
       assert.equal(blocked.ok, false);
       assert.equal(blocked.data.error_code, 'HIGH_VALUE_RECONFIRM_REQUIRED');
+      const hvId = (blocked.data.details as { high_value_confirmation_id: string }).high_value_confirmation_id;
       const ok = parseResult(
-        await cNonVeg.callTool({ name: 'place_order', arguments: { confirmation_id: cid, high_value_confirmed: true } }),
+        await cNonVeg.callTool({ name: 'place_order', arguments: { confirmation_id: cid, high_value_confirmation_id: hvId } }),
       );
       assert.equal(ok.ok, true);
     });

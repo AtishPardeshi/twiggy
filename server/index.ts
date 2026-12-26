@@ -721,7 +721,7 @@ app.post('/api/orders', requireAuth, (req, res) => {
   try {
     const schema = z.object({
       confirmation_id: z.string().min(1),
-      high_value_confirmed: z.boolean().optional(),
+      high_value_confirmation_id: z.string().max(100).optional(),
       payment_method: z.enum(['UPI_DEMO', 'CARD_DEMO', 'COD_DEMO']).optional(),
       special_instructions: z.string().max(200).optional(),
     });

@@ -75,6 +75,8 @@ export function CheckoutPage({
 
   const [preview, setPreview] = useState<OrderPreview | null>(null);
   const [highValueStep, setHighValueStep] = useState(0);
+  /** Issued by the server when it refuses the first attempt above ₹2,000. */
+  const [highValueId, setHighValueId] = useState<string>();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
 
@@ -89,6 +91,7 @@ export function CheckoutPage({
   useEffect(() => {
     setPreview(null);
     setHighValueStep(0);
+    setHighValueId(undefined);
   }, [cart?.updated_at, cart?.pricing.total]);
 
   const handleSelectAddress = async (addrId: string) => {
@@ -140,6 +143,7 @@ export function CheckoutPage({
       const p = await api.previewOrder();
       setPreview(p);
       setHighValueStep(p.requires_high_value_reconfirm ? 1 : 0);
+      setHighValueId(undefined);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to prepare order preview.');
     } finally {
@@ -149,21 +153,24 @@ export function CheckoutPage({
 
   const handlePlaceOrder = async () => {
     if (!preview) return;
-    if (preview.requires_high_value_reconfirm && highValueStep < 2) {
-      setHighValueStep(2);
-      return;
-    }
     setBusy(true);
     setError('');
     try {
       const res = await api.placeOrder(
         preview.confirmation_id,
-        preview.requires_high_value_reconfirm ? true : undefined,
+        highValueStep === 2 ? highValueId : undefined,
         paymentMethod,
         instructions.trim() || undefined,
       );
       onOrderPlaced(res.order);
     } catch (err) {
+      const refusal = err as { code?: string; details?: { high_value_confirmation_id?: string } };
+      if (refusal.code === 'HIGH_VALUE_RECONFIRM_REQUIRED' && refusal.details?.high_value_confirmation_id) {
+        if (highValueStep === 2) setError('The order changed since your first check. Please confirm it once more.');
+        setHighValueId(refusal.details.high_value_confirmation_id);
+        setHighValueStep(2);
+        return;
+      }
       setError(err instanceof Error ? err.message : 'Could not place order.');
     } finally {
       setBusy(false);
