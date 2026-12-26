@@ -66,6 +66,14 @@ export interface UserProfile {
   created_at: string;
 }
 
+/** What the server enforces right now: the saved profile plus anything stricter said to Genie in this conversation. */
+export interface ActiveRestrictions {
+  diet: Diet;
+  allergens: Allergen[];
+  session_diet: Diet | null;
+  session_allergens: Allergen[];
+}
+
 export interface RestaurantView {
   id: string;
   name: string;

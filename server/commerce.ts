@@ -5,6 +5,7 @@ import {
   CITY_COORDS,
   CONFIRMATION_TTL_MS,
   HIGH_VALUE_THRESHOLD_INR,
+  type ActiveRestrictions,
   type Allergen,
   type CartItemView,
   type CartView,
@@ -173,6 +174,11 @@ export function saveChatState(userId: string, state: ChatState): void {
   `).run(userId, JSON.stringify(state), new Date().toISOString());
 }
 
+export function stricterDiet(base: Diet, other: Diet | null): Diet {
+  const rank: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
+  return other && rank[other] > rank[base] ? other : base;
+}
+
 export function getEffectiveRestrictions(
   user: UserProfile,
   extraAllergens: Allergen[] = [],
@@ -186,14 +192,25 @@ export function getEffectiveRestrictions(
   ]);
 
   // Diet override can only make restrictions STRICTER, never weaker than profile.
-  const rank: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
-  let effectiveDiet = user.diet;
-  for (const candidate of [state.session_diet_override, dietOverride]) {
-    if (candidate && rank[candidate] > rank[effectiveDiet]) {
-      effectiveDiet = candidate;
-    }
-  }
+  const effectiveDiet = stricterDiet(stricterDiet(user.diet, state.session_diet_override), dietOverride);
   return { diet: effectiveDiet, allergens: [...allergenSet] };
+}
+
+export function getActiveRestrictions(user: UserProfile): ActiveRestrictions {
+  const { diet, allergens } = getEffectiveRestrictions(user);
+  return {
+    diet,
+    allergens,
+    session_diet: diet !== user.diet ? diet : null,
+    session_allergens: allergens.filter((a) => !user.allergens.includes(a)),
+  };
+}
+
+/** A newly saved profile diet replaces a diet mentioned earlier in chat. Session allergens always stay. */
+export function clearSessionDiet(userId: string): void {
+  const state = getChatState(userId);
+  if (!state.session_diet_override) return;
+  saveChatState(userId, { ...state, session_diet_override: null });
 }
 
 function computeRestaurantMeta(r: RestaurantRecord, avgPrice: number | null) {
@@ -220,6 +237,8 @@ export interface SearchRestaurantsParams {
   cuisine?: string;
   veg_only?: boolean;
   jain_only?: boolean;
+  /** Only kitchens whose whole menu is vegetarian: no egg, meat or fish dish at all. */
+  pure_veg?: boolean;
   max_price?: number;
   min_rating?: number;
   max_eta_minutes?: number;
@@ -286,6 +305,7 @@ export function searchRestaurants(
   for (const rRow of rawRestaurants) {
     const r = rowToRestaurant(rRow);
     const dishes = allDishesByRest.get(r.id) ?? [];
+    if (params.pure_veg && !(dishes.length > 0 && dishes.every((d) => d.veg_type === 'veg'))) continue;
     const safeDishes: DishView[] = [];
     const matchingDishes: DishView[] = [];
 

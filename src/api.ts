@@ -1,4 +1,5 @@
 import type {
+  ActiveRestrictions,
   CartView,
   DishView,
   GroupOrderView,
@@ -115,6 +116,8 @@ export const api = {
     ),
 
   getProfile: () => apiFetch<{ user: UserProfile; token: string }>('/api/profile'),
+
+  getRestrictions: () => apiFetch<{ restrictions: ActiveRestrictions }>('/api/restrictions'),
 
   updateProfile: (
     payload: Partial<

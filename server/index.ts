@@ -18,10 +18,12 @@ import {
   applyPromoCode,
   cancelOrder,
   clearCart,
+  clearSessionDiet,
   CommerceError,
   createAddress,
   createGroupOrder,
   deleteAddress,
+  getActiveRestrictions,
   getContextualSuggestions,
   getFeaturedSections,
   getGroupOrder,
@@ -493,11 +495,17 @@ app.put('/api/profile', requireAuth, (req, res) => {
       current.id,
     );
 
+    if (data.diet && data.diet !== current.diet) clearSessionDiet(current.id);
+
     const updated = getUserById(current.id)!;
     res.json({ user: updated });
   } catch (err) {
     handleError(res, err);
   }
+});
+
+app.get('/api/restrictions', requireAuth, (req, res) => {
+  res.json({ restrictions: getActiveRestrictions(req.user!) });
 });
 
 // ---------- Addresses & Offers ----------
@@ -565,6 +573,7 @@ app.get('/api/restaurants', requireAuth, (req, res) => {
       cuisine: typeof q.cuisine === 'string' ? q.cuisine : undefined,
       veg_only: q.veg_only === 'true',
       jain_only: q.jain_only === 'true',
+      pure_veg: q.pure_veg === 'true',
       max_price: q.max_price ? Number(q.max_price) : undefined,
       min_rating: q.min_rating ? Number(q.min_rating) : undefined,
       max_eta_minutes: q.max_eta ? Number(q.max_eta) : undefined,

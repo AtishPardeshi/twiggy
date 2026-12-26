@@ -5,15 +5,14 @@ import {
   Eye,
   EyeOff,
   LogOut,
-  ShieldCheck,
-  Users,
   X,
 } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 import { Input } from '@/components/ui/input';
 import { Separator } from '@/components/ui/separator';
-import { ALL_ALLERGENS, ALL_CITIES, type Allergen, type Diet, type UserProfile } from '../types';
+import { ALL_ALLERGENS, ALL_CITIES, type Allergen, type Diet, type GroupOrderView, type UserProfile } from '../types';
 import { api } from '../api';
+import { allergenName, DIET_NAME } from './Primitives';
 
 function useModalDialog(open: boolean, onClose: () => void) {
   const ref = useRef<HTMLDialogElement>(null);
@@ -87,7 +86,7 @@ export function CopyButton({ text, label = 'Copy', ariaLabel }: { text: string; 
         size="xs"
         onClick={handleCopy}
         aria-label={ariaLabel}
-        className="min-h-[30px] gap-1.5 px-2.5 text-xs font-medium"
+        className="min-h-[30px] gap-1.5 px-2.5 text-[14px] font-medium"
       >
         {status === 'copied' ? (
           <Check className="h-3.5 w-3.5 text-veg" aria-hidden="true" />
@@ -166,7 +165,7 @@ function GoogleAuthButton({
         theme: 'outline',
         size: 'large',
         text: mode === 'signup' ? 'signup_with' : 'continue_with',
-        shape: 'pill',
+        shape: 'rectangular',
         width: 380,
       });
     };
@@ -201,7 +200,7 @@ function GoogleAuthButton({
     return (
       <div className="mb-4">
         <div ref={btnRef} className="flex min-h-[42px] justify-center" />
-        <div className="mt-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-subtle)]">
+        <div className="mt-4 flex items-center gap-3 text-[14px] text-[var(--ink-subtle)]">
           <span className="h-px flex-1 bg-[var(--border)]" />
           <span>or</span>
           <span className="h-px flex-1 bg-[var(--border)]" />
@@ -215,31 +214,31 @@ function GoogleAuthButton({
       <button
         type="button"
         onClick={() => setShowSetup((v) => !v)}
-        className="flex w-full items-center justify-center gap-2.5 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-sm font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
+        className="flex w-full items-center justify-center gap-2.5 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-4 py-2.5 text-[15px] font-semibold text-[var(--ink)] transition hover:bg-[var(--surface-subtle)]"
       >
         <GoogleMark />
         <span>{mode === 'signup' ? 'Create account with Google' : 'Continue with Google'}</span>
       </button>
 
       {showSetup && (
-        <div className="mt-2.5 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[11.5px] leading-relaxed text-[var(--ink-muted)]">
+        <div className="mt-2.5 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[14px] leading-relaxed text-[var(--ink-muted)]">
           <p className="font-semibold text-[var(--ink)]">Enable real Google OAuth in 1 step:</p>
           <ol className="mt-1.5 list-decimal space-y-1 pl-4">
             <li>Create an OAuth 2.0 Web Client ID in Google Cloud Console.</li>
             <li>
-              Add Authorized JS origin: <code className="font-mono-num text-[11px] text-[var(--ink)]">{window.location.origin}</code>
+              Add Authorized JS origin: <code className="text-[11px] text-[var(--ink)]">{window.location.origin}</code>
             </li>
             <li>
-              Add to <code className="font-mono-num text-[11px] text-[var(--ink)]">.env</code> and restart:
+              Add to <code className="text-[11px] text-[var(--ink)]">.env</code> and restart:
             </li>
           </ol>
-          <code className="font-mono-num mt-2 block rounded-lg bg-[#1c1917] px-2.5 py-1.5 text-[10.5px] text-[#faf8f5]">
+          <code className="mt-2 block rounded-md bg-[#1c1917] px-2.5 py-1.5 text-[12.5px] text-[#faf8f5]">
             GOOGLE_CLIENT_ID=your-client-id.apps.googleusercontent.com
           </code>
         </div>
       )}
 
-      <div className="mt-4 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-[var(--ink-subtle)]">
+      <div className="mt-4 flex items-center gap-3 text-[14px] text-[var(--ink-subtle)]">
         <span className="h-px flex-1 bg-[var(--border)]" />
         <span>or use email</span>
         <span className="h-px flex-1 bg-[var(--border)]" />
@@ -297,7 +296,15 @@ export function ProfileAuthDialog({
       setTab('login');
     }
     setError('');
-  }, [user, open]);
+  }, [user]);
+
+  // This dialog is reached from "Switch account"; food rules are edited on the profile page.
+  // A new Google account changes `user` while open, which moves it to the food rules tab above.
+  useEffect(() => {
+    if (!open) return;
+    setTab('login');
+    setError('');
+  }, [open]);
 
   const handleGoogleCredential = async (credential: string) => {
     setSaving(true);
@@ -389,11 +396,11 @@ export function ProfileAuthDialog({
     <dialog ref={ref} {...({ closedby: 'any' } as Record<string, string>)} aria-labelledby="profile-dialog-title">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
         <div>
-          <h1 id="profile-dialog-title" className="text-xl font-semibold text-[var(--ink)]">
-            {tab === 'profile' ? 'Profile & Guardrails' : tab === 'login' ? 'Sign in to Twiggy' : 'Create your account'}
+          <h1 id="profile-dialog-title" className="display text-[28px] text-[var(--ink)]">
+            {tab === 'profile' ? 'Food rules' : tab === 'login' ? 'Sign in to Twiggy' : 'Create your account'}
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-            Diet, allergens, and delivery address are enforced in code on every MCP tool call.
+          <p className="mt-0.5 text-[14px] text-[var(--ink-muted)]">
+            Your diet, allergens and address are checked on every order, including Genie’s.
           </p>
         </div>
         <Button
@@ -409,23 +416,23 @@ export function ProfileAuthDialog({
       </div>
 
       <div className="soft-scroll max-h-[75dvh] overflow-y-auto px-6 py-5">
-        <div className="mb-4 flex gap-1 rounded-xl bg-[var(--surface-subtle)] p-1">
+        <div className="mb-5 flex gap-6 border-b border-border">
           {user && (
             <button
               type="button"
               onClick={() => setTab('profile')}
-              className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-                tab === 'profile' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-muted)]'
+              className={`-mb-px border-b-2 pb-2 text-[15px] ${
+                tab === 'profile' ? 'border-primary font-semibold' : 'border-transparent text-ink-muted hover:text-ink'
               }`}
             >
-              Safety Profile
+              Food rules
             </button>
           )}
           <button
             type="button"
             onClick={() => setTab('login')}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              tab === 'login' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-muted)]'
+            className={`-mb-px border-b-2 pb-2 text-[15px] ${
+              tab === 'login' ? 'border-primary font-semibold' : 'border-transparent text-ink-muted hover:text-ink'
             }`}
           >
             Sign in
@@ -433,8 +440,8 @@ export function ProfileAuthDialog({
           <button
             type="button"
             onClick={() => setTab('signup')}
-            className={`flex-1 rounded-lg px-3 py-1.5 text-xs font-semibold transition ${
-              tab === 'signup' ? 'bg-[var(--surface)] text-[var(--ink)] shadow-xs' : 'text-[var(--ink-muted)]'
+            className={`-mb-px border-b-2 pb-2 text-[15px] ${
+              tab === 'signup' ? 'border-primary font-semibold' : 'border-transparent text-ink-muted hover:text-ink'
             }`}
           >
             Sign up
@@ -442,7 +449,7 @@ export function ProfileAuthDialog({
         </div>
 
         {error && (
-          <div role="alert" className="mb-4 rounded-xl border border-[#f3c6c2] bg-[var(--danger-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--danger)]">
+          <div role="alert" className="mb-4 rounded-md border border-[#f3c6c2] bg-[var(--danger-soft)] px-3.5 py-2.5 text-[14px] font-medium text-[var(--danger)]">
             {error}
           </div>
         )}
@@ -457,7 +464,7 @@ export function ProfileAuthDialog({
             />
             <form onSubmit={handleLogin} className="space-y-4">
             <div>
-              <label htmlFor="login-email" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+              <label htmlFor="login-email" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                 Email
               </label>
               <Input
@@ -470,12 +477,12 @@ export function ProfileAuthDialog({
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="demo@twiggy.in"
-                className="h-10 rounded-xl border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-sm"
+                className="h-10 rounded-md border-[var(--border-strong)] bg-[var(--surface)] px-3.5 text-[15px]"
               />
             </div>
 
             <div>
-              <label htmlFor="login-password" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+              <label htmlFor="login-password" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                 Password
               </label>
               <div className="relative">
@@ -487,7 +494,7 @@ export function ProfileAuthDialog({
                   autoComplete="current-password"
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
-                  className="h-10 rounded-xl border-[var(--border-strong)] bg-[var(--surface)] px-3.5 pr-11 text-sm"
+                  className="h-10 rounded-md border-[var(--border-strong)] bg-[var(--surface)] px-3.5 pr-11 text-[15px]"
                 />
                 <Button
                   type="button"
@@ -510,9 +517,9 @@ export function ProfileAuthDialog({
               type="submit"
               size="lg"
               disabled={saving}
-              className="h-10 w-full rounded-xl text-sm font-semibold"
+              className="h-10 w-full rounded-md text-[15px] font-semibold"
             >
-              {saving ? 'Signing in…' : 'Sign in'}
+              {saving ? 'Signing in' : 'Sign in'}
             </Button>
           </form>
           </>
@@ -529,12 +536,12 @@ export function ProfileAuthDialog({
               />
             )}
             {tab === 'profile' && onboardingNotice && (
-              <div role="status" className="mb-4 rounded-xl border border-[#b9e2c8] bg-[var(--veg-soft)] px-3.5 py-2.5 text-xs font-medium text-[var(--veg)]">
-                Welcome! Your Google account is connected. Confirm your city, diet, allergens, and delivery address below.
+              <div role="status" className="mb-4 rounded-md border border-[#b9e2c8] bg-[var(--veg-soft)] px-3.5 py-2.5 text-[14px] font-medium text-[var(--veg)]">
+                Your Google account is connected. Confirm your city, diet, allergens, and delivery address below.
               </div>
             )}
             {tab === 'profile' && user?.auth_provider === 'google' && !onboardingNotice && (
-              <div className="mb-4 flex items-center gap-2 rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink-muted)]">
+              <div className="mb-4 flex items-center gap-2 rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[14px] text-[var(--ink-muted)]">
                 <GoogleMark />
                 <span>Signed in with Google ({user.email})</span>
               </div>
@@ -542,7 +549,7 @@ export function ProfileAuthDialog({
           <form onSubmit={tab === 'profile' ? handleSaveProfile : handleSignup} className="space-y-4">
             <div className="grid gap-3 sm:grid-cols-2">
               <div>
-                <label htmlFor="prof-name" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+                <label htmlFor="prof-name" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                   Full name
                 </label>
                 <input
@@ -553,11 +560,11 @@ export function ProfileAuthDialog({
                   autoComplete="name"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
                 />
               </div>
               <div>
-                <label htmlFor="prof-city" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+                <label htmlFor="prof-city" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                   City
                 </label>
                 <select
@@ -565,7 +572,7 @@ export function ProfileAuthDialog({
                   name="city"
                   value={city}
                   onChange={(e) => setCity(e.target.value)}
-                  className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                  className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
                 >
                   {ALL_CITIES.map((c) => (
                     <option key={c} value={c}>
@@ -579,7 +586,7 @@ export function ProfileAuthDialog({
             {tab === 'signup' && (
               <div className="grid gap-3 sm:grid-cols-2">
                 <div>
-                  <label htmlFor="su-email" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+                  <label htmlFor="su-email" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                     Email
                   </label>
                   <input
@@ -591,11 +598,11 @@ export function ProfileAuthDialog({
                     autoComplete="username"
                     value={email}
                     onChange={(e) => setEmail(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
                   />
                 </div>
                 <div>
-                  <label htmlFor="su-pwd" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
+                  <label htmlFor="su-pwd" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
                     Password (min 6 chars)
                   </label>
                   <input
@@ -607,15 +614,15 @@ export function ProfileAuthDialog({
                     autoComplete="new-password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                    className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
                   />
                 </div>
               </div>
             )}
 
             <div>
-              <label htmlFor="prof-address" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
-                Delivery address (locked against prompt injections)
+              <label htmlFor="prof-address" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
+                Delivery address
               </label>
               <textarea
                 id="prof-address"
@@ -625,17 +632,17 @@ export function ProfileAuthDialog({
                 value={address}
                 onChange={(e) => setAddress(e.target.value)}
                 placeholder="Leave blank to use default city address"
-                className="w-full rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                className="w-full rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
               />
             </div>
 
             <fieldset className="space-y-2">
-              <legend className="text-xs font-semibold text-[var(--ink)]">Dietary rule</legend>
-              <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
+              <legend className="text-[14px] font-semibold text-[var(--ink)]">I eat</legend>
+              <div className="grid grid-cols-2 gap-2">
                 {(['veg', 'jain', 'eggetarian', 'nonveg'] as Diet[]).map((d) => (
                   <label
                     key={d}
-                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-xl border px-3 py-2 text-xs font-semibold capitalize transition ${
+                    className={`flex cursor-pointer items-center justify-center gap-1.5 rounded-md border px-3 py-2 text-[14px] font-semibold transition has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring ${
                       diet === d
                         ? d === 'nonveg'
                           ? 'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]'
@@ -653,21 +660,21 @@ export function ProfileAuthDialog({
                       onChange={() => setDiet(d)}
                       className="visually-hidden"
                     />
-                    {d === 'nonveg' ? 'Non-veg' : d}
+                    {DIET_NAME[d]}
                   </label>
                 ))}
               </div>
             </fieldset>
 
             <fieldset className="space-y-2">
-              <legend className="text-xs font-semibold text-[var(--ink)]">Blocked allergens (never added to cart)</legend>
+              <legend className="text-[14px] font-semibold text-[var(--ink)]">Never give me</legend>
               <div className="flex flex-wrap gap-2">
                 {ALL_ALLERGENS.map((a) => {
                   const checked = allergens.includes(a);
                   return (
                     <label
                       key={a}
-                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-xs font-medium capitalize transition ${
+                      className={`inline-flex cursor-pointer items-center gap-1.5 rounded-md border px-3 py-1.5 text-[14px] font-medium transition has-focus-visible:outline-2 has-focus-visible:outline-offset-2 has-focus-visible:outline-ring first-letter:uppercase ${
                         checked
                           ? 'border-[var(--danger)] bg-[var(--danger-soft)] text-[var(--danger)]'
                           : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:border-[var(--border-strong)]'
@@ -679,8 +686,7 @@ export function ProfileAuthDialog({
                         onChange={() => toggleAllergen(a)}
                         className="visually-hidden"
                       />
-                      {checked && <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-                      {a.replace('_', ' ')}
+                      {allergenName(a)}
                     </label>
                   );
                 })}
@@ -688,8 +694,8 @@ export function ProfileAuthDialog({
             </fieldset>
 
             <div>
-              <label htmlFor="prof-budget" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
-                Default per-order budget (₹)
+              <label htmlFor="prof-budget" className="mb-1 block text-[14px] font-semibold text-[var(--ink)]">
+                Usual spend per order (₹)
               </label>
               <input
                 id="prof-budget"
@@ -698,7 +704,7 @@ export function ProfileAuthDialog({
                 inputMode="numeric"
                 value={budget}
                 onChange={(e) => setBudget(e.target.value.replace(/[^\d]/g, ''))}
-                className="font-mono-num w-36 rounded-xl border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-sm text-[var(--ink)]"
+                className="w-36 rounded-md border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[15px] text-[var(--ink)]"
               />
             </div>
 
@@ -712,10 +718,10 @@ export function ProfileAuthDialog({
                     onLogout();
                     onClose();
                   }}
-                  className="h-9 gap-1.5 rounded-xl px-3.5 text-xs font-semibold text-[var(--ink-muted)]"
+                  className="h-9 gap-1.5 rounded-md px-3.5 text-[14px] font-semibold text-[var(--ink-muted)]"
                 >
                   <LogOut className="h-3.5 w-3.5" aria-hidden="true" />
-                  Switch user
+                  Use the demo account
                 </Button>
               ) : (
                 <span />
@@ -724,9 +730,9 @@ export function ProfileAuthDialog({
                 type="submit"
                 size="lg"
                 disabled={saving}
-                className="h-10 rounded-xl px-5 text-sm font-semibold"
+                className="h-10 rounded-md px-5 text-[15px] font-semibold"
               >
-                {saving ? 'Saving…' : tab === 'profile' ? 'Save safety profile' : 'Create account'}
+                {saving ? 'Saving' : tab === 'profile' ? 'Save food rules' : 'Create account'}
               </Button>
             </div>
           </form>
@@ -774,11 +780,11 @@ export function McpConfigDialog({
     <dialog ref={ref} {...({ closedby: 'any' } as Record<string, string>)} aria-labelledby="mcp-dialog-title">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
         <div>
-          <h1 id="mcp-dialog-title" className="text-xl font-semibold text-[var(--ink)]">
-            Connect Any MCP Client
+          <h1 id="mcp-dialog-title" className="display text-[28px] text-[var(--ink)]">
+            Connect over MCP
           </h1>
-          <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-            Use Claude Desktop, Cursor, or MCP Inspector with your personal Bearer token.
+          <p className="mt-0.5 text-[14px] text-[var(--ink-muted)]">
+            Order from Claude Desktop, Cursor or any MCP client. The token acts as you, so keep it private.
           </p>
         </div>
         <Button
@@ -796,40 +802,40 @@ export function McpConfigDialog({
       <div className="soft-scroll max-h-[75dvh] space-y-5 overflow-y-auto px-6 py-5">
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--ink)]">Remote Streamable HTTP Endpoint</span>
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Endpoint</span>
             <CopyButton text={mcpUrl} ariaLabel="Copy MCP endpoint URL" />
           </div>
-          <code className="font-mono-num block rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink)]">
+          <code className="block rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[14px] text-[var(--ink)]">
             {mcpUrl}
           </code>
         </div>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--ink)]">Your Bearer Token</span>
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Your token</span>
             <CopyButton text={token} ariaLabel="Copy Bearer token" />
           </div>
-          <code className="font-mono-num block break-all rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-xs text-[var(--ink)]">
+          <code className="block break-all rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] px-3 py-2 text-[14px] text-[var(--ink)]">
             {token}
           </code>
         </div>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--ink)]">Claude Desktop / Cursor JSON</span>
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Config for Claude Desktop or Cursor</span>
             <CopyButton text={clientJson} label="Copy JSON" ariaLabel="Copy MCP client JSON config" />
           </div>
-          <pre className="font-mono-num overflow-x-auto rounded-xl border border-[var(--border)] bg-[#1c1917] p-3 text-[11px] leading-relaxed text-[#faf8f5]">
+          <pre className="overflow-x-auto rounded-md border border-[var(--border)] bg-[#1c1917] p-3 text-[11px] leading-relaxed text-[#faf8f5]">
             {clientJson}
           </pre>
         </div>
 
         <div>
           <div className="mb-1.5 flex items-center justify-between">
-            <span className="text-xs font-semibold text-[var(--ink)]">Quick Smoke Test (curl)</span>
+            <span className="text-[14px] font-semibold text-[var(--ink)]">Test it with curl</span>
             <CopyButton text={curlCmd} label="Copy curl" ariaLabel="Copy curl test command" />
           </div>
-          <pre className="font-mono-num overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[11px] leading-relaxed text-[var(--ink)]">
+          <pre className="overflow-x-auto rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] p-3 text-[11px] leading-relaxed text-[var(--ink)]">
             {curlCmd}
           </pre>
         </div>
@@ -841,17 +847,21 @@ export function McpConfigDialog({
 export function GroupOrderDialog({
   open,
   onClose,
-  restaurantId,
+  viewedRestaurantId,
+  cartRestaurantId,
   onImportDone,
 }: {
   open: boolean;
   onClose: () => void;
-  restaurantId: string | null;
+  /** The menu on screen, if there is one. It always decides which restaurant the link is for. */
+  viewedRestaurantId: string | null;
+  cartRestaurantId: string | null;
   onImportDone: (message: string) => void;
 }) {
   const ref = useModalDialog(open, onClose);
-  const [groupCode, setGroupCode] = useState<string | null>(null);
-  const [restName, setRestName] = useState<string>('');
+  const [groups, setGroups] = useState<GroupOrderView[]>([]);
+  // On a menu, only that restaurant's link will do. Elsewhere, show the latest one so the host can import it.
+  const group = groups.find((g) => !viewedRestaurantId || g.restaurant_id === viewedRestaurantId.toUpperCase());
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [joinCode, setJoinCode] = useState('');
@@ -865,14 +875,13 @@ export function GroupOrderDialog({
     setLoading(true);
     setError('');
     try {
-      let targetRest = restaurantId;
+      let targetRest = viewedRestaurantId ?? cartRestaurantId;
       if (!targetRest) {
         const res = await api.searchRestaurants({ open_only: true, limit: 1 });
         targetRest = res.restaurants[0]?.id ?? 'R001';
       }
       const res = await api.createGroup(targetRest);
-      setGroupCode(res.group.code);
-      setRestName(res.group.restaurant_name);
+      setGroups((prev) => [res.group, ...prev]);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to create group link');
     } finally {
@@ -881,7 +890,7 @@ export function GroupOrderDialog({
   };
 
   const handleImport = async () => {
-    const code = (joinCode || groupCode || '').trim().toUpperCase();
+    const code = (joinCode || group?.code || '').trim().toUpperCase();
     if (!code) return;
     setLoading(true);
     setError('');
@@ -889,9 +898,9 @@ export function GroupOrderDialog({
       const res = await api.importGroup(code);
       const skipMsg =
         res.skipped.length > 0
-          ? ` (${res.skipped.length} item(s) blocked by your diet/allergen guardrails)`
+          ? `. ${res.skipped.length} left out by your food rules`
           : '';
-      onImportDone(`Imported group order ${code}${skipMsg}. Ready to preview!`);
+      onImportDone(`Group order ${code} added${skipMsg}`);
       onClose();
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Could not import group order');
@@ -900,20 +909,17 @@ export function GroupOrderDialog({
     }
   };
 
-  const shareUrl = groupCode ? `${window.location.origin}/group/${groupCode}` : '';
+  const shareUrl = group ? `${window.location.origin}/group/${group.code}` : '';
 
   return (
     <dialog ref={ref} {...({ closedby: 'any' } as Record<string, string>)} aria-labelledby="group-dialog-title">
       <div className="flex items-center justify-between border-b border-[var(--border)] px-6 py-4">
         <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary-soft text-primary">
-            <Users className="h-4.5 w-4.5" aria-hidden="true" />
-          </div>
           <div>
-            <h1 id="group-dialog-title" className="text-lg font-semibold text-[var(--ink)]">
-              Group Order Link
+            <h1 id="group-dialog-title" className="display text-[28px] text-[var(--ink)]">
+              Order with friends
             </h1>
-            <p className="text-xs text-[var(--ink-muted)]">Friends pick dishes without logging in; your guardrails apply on import.</p>
+            <p className="text-[14px] text-[var(--ink-muted)]">Share a link. Friends add dishes without an account, and you place the order.</p>
           </div>
         </div>
         <Button
@@ -930,30 +936,30 @@ export function GroupOrderDialog({
 
       <div className="space-y-4 px-6 py-5">
         {error && (
-          <div role="alert" className="rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger">
+          <div role="alert" className="rounded-md bg-danger-soft px-3.5 py-2.5 text-[14px] text-danger">
             {error}
           </div>
         )}
 
-        {!groupCode ? (
+        {!group ? (
           <Button
             type="button"
             size="lg"
             disabled={loading}
             onClick={handleCreate}
-            className="h-10 w-full rounded-xl text-sm font-semibold"
+            className="h-10 w-full rounded-md text-[15px] font-semibold"
           >
-            {loading ? 'Creating shareable link…' : 'Create new group order link'}
+            {loading ? 'Creating link' : 'Create a link'}
           </Button>
         ) : (
-          <div className="rounded-xl border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
-            <p className="text-xs font-medium text-[var(--ink-muted)]">Active link for {restName}</p>
+          <div className="rounded-md border border-[var(--border)] bg-[var(--surface-subtle)] p-4">
+            <p className="text-[14px] font-medium text-[var(--ink-muted)]">Link for {group.restaurant_name}</p>
             <div className="mt-2 flex items-center justify-between gap-2">
               <a
                 href={shareUrl}
                 target="_blank"
                 rel="noreferrer"
-                className="font-mono-num truncate text-xs font-semibold text-primary underline hover:text-primary-hover"
+                className="truncate text-[14px] font-semibold text-primary underline hover:text-primary-hover"
               >
                 {shareUrl}
               </a>
@@ -964,16 +970,16 @@ export function GroupOrderDialog({
               size="sm"
               onClick={handleImport}
               disabled={loading}
-              className="mt-3 h-9 w-full rounded-lg bg-[var(--ink)] text-xs font-semibold text-white hover:bg-[var(--ink)]/90"
+              className="mt-3 h-9 w-full rounded-md bg-[var(--ink)] text-[14px] font-semibold text-white hover:bg-[var(--ink)]/90"
             >
-              Import friends&apos; picks into my safe cart
+              Bring their dishes into my order
             </Button>
           </div>
         )}
 
         <Separator />
         <div>
-          <label htmlFor="group-code-input" className="mb-1.5 block text-xs font-semibold text-[var(--ink)]">
+          <label htmlFor="group-code-input" className="mb-1.5 block text-[14px] font-semibold text-[var(--ink)]">
             Already have a group code?
           </label>
           <div className="flex gap-2">
@@ -983,7 +989,7 @@ export function GroupOrderDialog({
               value={joinCode}
               onChange={(e) => setJoinCode(e.target.value.toUpperCase())}
               placeholder="e.g. ABC123"
-              className="font-mono-num h-9 flex-1 rounded-xl border-[var(--border-strong)] px-3 text-xs uppercase"
+              className="h-9 flex-1 rounded-md border-[var(--border-strong)] px-3 text-[14px] uppercase"
             />
             <Button
               type="button"
@@ -991,7 +997,7 @@ export function GroupOrderDialog({
               size="sm"
               onClick={handleImport}
               disabled={!joinCode.trim() || loading}
-              className="h-9 rounded-xl border-[var(--border-strong)] px-4 text-xs font-semibold"
+              className="h-9 rounded-md border-[var(--border-strong)] px-4 text-[14px] font-semibold"
             >
               Import
             </Button>

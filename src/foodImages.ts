@@ -69,13 +69,19 @@ export function getFoodImage(cuisine?: string, dishName?: string): string {
   return '/images/paneer.jpg';
 }
 
+/** Seven photographs, seven cuisines. Seafood has no photograph, so it is offered as text rather than borrowing the wrong one. */
 export const CATEGORY_ITEMS = [
-  { label: 'South Indian', cuisine: 'South Indian', image: '/images/dosa.jpg' },
-  { label: 'Biryani', cuisine: 'Biryani', image: '/images/biryani.jpg' },
-  { label: 'North Indian', cuisine: 'North Indian', image: '/images/paneer.jpg' },
-  { label: 'Chinese', cuisine: 'Chinese', image: '/images/noodles.jpg' },
-  { label: 'Street Food', cuisine: 'Street Food', image: '/images/chaat.jpg' },
-  { label: 'Healthy', cuisine: 'Healthy', image: '/images/healthy.jpg' },
-  { label: 'Desserts', cuisine: 'Desserts', image: '/images/dessert.jpg' },
-  { label: 'Seafood', cuisine: 'Seafood', image: '/images/biryani.jpg' },
+  { label: 'South Indian', cuisine: 'South Indian', image: '/images/sm/dosa.jpg' },
+  { label: 'North Indian', cuisine: 'North Indian', image: '/images/sm/paneer.jpg' },
+  { label: 'Biryani', cuisine: 'Biryani', image: '/images/sm/biryani.jpg' },
+  { label: 'Chinese', cuisine: 'Chinese', image: '/images/sm/noodles.jpg' },
+  { label: 'Street Food', cuisine: 'Street Food', image: '/images/sm/chaat.jpg' },
+  { label: 'Healthy', cuisine: 'Healthy', image: '/images/sm/healthy.jpg' },
+  { label: 'Desserts', cuisine: 'Desserts', image: '/images/sm/dessert.jpg' },
 ];
+
+/** Header photograph for a restaurant, or null when we have none that is honest for its cuisine. */
+export function getCuisinePhoto(cuisine: string): string | null {
+  const hit = CATEGORY_ITEMS.find((c) => c.cuisine === cuisine);
+  return hit ? hit.image.replace('/sm/', '/') : null;
+}

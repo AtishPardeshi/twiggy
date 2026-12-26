@@ -1,14 +1,12 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowRight, CloudSun, Search, Sparkles } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ArrowRight } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
-import { CATEGORY_ITEMS } from '../foodImages';
-import type { RestaurantView, SuggestionsResponse, UserProfile } from '../types';
-import { RestaurantMiniCard } from '../components/Cards';
+import { CATEGORY_ITEMS, getCuisinePhoto } from '../foodImages';
+import type { ActiveRestrictions, DishView, OrderView, RestaurantView, UserProfile } from '../types';
+import { DishRow, OrderProgress, RestaurantRow } from '../components/Cards';
+import { ErrorNote, isActiveOrder, LeaderRow, Rating, rulesKey, rulesPhrase, sessionRules, STATUS_TEXT, VegMark } from '../components/Primitives';
 
 const HERO_SUGGESTIONS = [
   'Spicy vegetarian food under ₹300',
@@ -17,55 +15,47 @@ const HERO_SUGGESTIONS = [
   'Biryani for two under ₹500',
 ];
 
-function SectionSkeleton() {
-  return (
-    <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-      {[1, 2, 3].map((i) => (
-        <Card key={i} className="gap-0 border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-          <Skeleton className="aspect-[16/10] w-full rounded-none bg-[var(--surface-subtle)]" />
-          <div className="space-y-2 p-3">
-            <Skeleton className="h-4 w-2/3 bg-[var(--surface-subtle)]" />
-            <Skeleton className="h-3 w-1/2 bg-[var(--surface-subtle)]" />
-          </div>
-        </Card>
-      ))}
-    </div>
-  );
+function mealQuestion(hour: number): string {
+  if (hour >= 5 && hour < 11) return 'What’s for breakfast?';
+  if (hour >= 11 && hour < 16) return 'What’s for lunch?';
+  if (hour >= 16 && hour < 19) return 'Something with chai?';
+  if (hour >= 19 && hour < 22) return 'What’s for dinner?';
+  return 'Up late and hungry?';
 }
+
+type Sections = Awaited<ReturnType<typeof api.getFeaturedRestaurants>>;
 
 export function HomePage({
   user,
+  rules,
+  orders,
   onAskGenie,
   onOpenExplore,
   onOpenRestaurant,
+  onOpenOrder,
+  onOpenProfile,
+  onAddDish,
 }: {
   user: UserProfile;
+  rules: ActiveRestrictions;
+  orders: OrderView[];
   onAskGenie: (prompt: string) => void;
   onOpenExplore: (cuisine?: string) => void;
   onOpenRestaurant: (restaurantId: string) => void;
+  onOpenOrder: (orderId: string) => void;
+  onOpenProfile: () => void;
+  onAddDish: (dish: DishView) => void;
 }) {
   const [prompt, setPrompt] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [sections, setSections] = useState<{
-    popular: RestaurantView[];
-    top_rated: RestaurantView[];
-    quick_delivery: RestaurantView[];
-    budget_friendly: RestaurantView[];
-    recommended: RestaurantView[];
-  } | null>(null);
-  const [suggestions, setSuggestions] = useState<SuggestionsResponse | null>(null);
+  const [sections, setSections] = useState<Sections | null>(null);
 
   const load = async () => {
     setLoading(true);
     setError('');
     try {
-      const [data, sug] = await Promise.all([
-        api.getFeaturedRestaurants(),
-        api.getSuggestions(),
-      ]);
-      setSections(data);
-      setSuggestions(sug);
+      setSections(await api.getFeaturedRestaurants());
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to load restaurants.');
     } finally {
@@ -75,236 +65,293 @@ export function HomePage({
 
   useEffect(() => {
     void load();
-  }, [user.city, user.diet, user.allergens]);
+  }, [user.city, rulesKey(rules)]);
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const q = prompt.trim();
-    if (!q) return;
-    onAskGenie(q);
+    if (q) onAskGenie(q);
   };
 
-  return (
-    <div className="mx-auto max-w-[1280px] space-y-7 px-4 py-4 sm:space-y-10 sm:px-6 sm:py-6 lg:py-8">
-      {/* Hero */}
-      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-        <div className="grid grid-cols-1 items-center gap-5 p-4 sm:gap-6 sm:p-8 lg:grid-cols-[minmax(0,1.2fr)_minmax(0,0.8fr)] lg:p-10">
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2 sm:gap-3">
-              <p className="inline-flex items-center gap-1.5 text-[12px] font-semibold text-primary">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>Delivering in {user.city}</span>
-              </p>
-              {suggestions && (
-                <Badge
-                  variant="outline"
-                  className="h-auto max-w-full gap-1.5 whitespace-normal border-[var(--border)] bg-[var(--canvas)] px-2.5 py-1 text-left text-[11.5px] font-medium leading-snug text-[var(--ink-muted)]"
-                >
-                  <CloudSun className="h-3.5 w-3.5 shrink-0 text-amber" aria-hidden="true" />
-                  <span className="min-w-0">{suggestions.meal_slot} · {suggestions.weather_mood}</span>
-                </Badge>
-              )}
-            </div>
-            <h1 className="mt-2 text-[26px] font-semibold leading-[1.15] tracking-tight text-[var(--ink)] sm:text-[42px] sm:leading-[1.12]">
-              Good food. Great mood. Delivered.
-            </h1>
-            <p className="mt-2.5 max-w-lg text-[14px] leading-relaxed text-[var(--ink-muted)] sm:mt-3 sm:text-[15px]">
-              Discover your favourites or let Genie find your perfect meal. Every menu automatically respects your{' '}
-              <strong className="font-medium text-[var(--ink)]">{user.diet}</strong> diet
-              {user.allergens.length > 0 ? ` and avoids ${user.allergens.join(', ')}` : ''}.
-            </p>
+  const liveOrder = orders.find((o) => isActiveOrder(o.status));
 
-            <form
-              onSubmit={handleSubmit}
-              className="mt-4 flex w-full min-w-0 items-center gap-1.5 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] p-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)] sm:mt-6 sm:gap-2"
-            >
-              <Search className="ml-1.5 h-4 w-4 shrink-0 text-[var(--ink-subtle)] sm:ml-2" aria-hidden="true" />
+  return (
+    <div>
+      {/* Ask first: Genie is the product, so the question owns the page. */}
+      <section className="bg-primary text-white">
+        <div className="grid grid-cols-1 lg:grid-cols-[minmax(0,1fr)_42vw]">
+          <div className="px-4 pt-9 pb-8 sm:px-6 sm:pt-14 sm:pb-12 lg:pr-14 lg:pl-[max(1.5rem,calc((100vw-1280px)/2+1.5rem))]">
+            <h1 className="display text-[46px] sm:text-[68px] xl:text-[80px]">{mealQuestion(new Date().getHours())}</h1>
+            <form onSubmit={handleSubmit} className="mt-6 flex max-w-[600px] rounded-md bg-white p-1.5 sm:mt-8">
               <label htmlFor="hero-genie-input" className="visually-hidden">
                 Tell Genie what you want to eat
               </label>
-              <Input
+              <input
                 id="hero-genie-input"
                 type="text"
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Craving something? Tell Genie what you want..."
-                className="h-9 min-w-0 flex-1 border-0 bg-transparent px-1 py-2 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
+                placeholder="Paneer, under ₹300"
+                className="h-11 min-w-0 flex-1 bg-transparent px-3 text-[17px] text-ink placeholder:text-ink-subtle focus-visible:outline-none"
               />
-              <Button type="submit" size="lg" className="h-9 shrink-0 px-3 text-[13px] font-semibold sm:px-4">
+              <Button type="submit" className="h-11 bg-ink px-5 text-[15px] font-semibold hover:bg-ink/85">
                 Ask Genie
               </Button>
             </form>
-
-            <div className="mt-3 flex flex-wrap gap-1.5 sm:mt-3.5 sm:gap-2">
+            <ul className="mt-5 flex flex-wrap gap-x-5 gap-y-1.5 text-[15px]">
               {HERO_SUGGESTIONS.map((s) => (
-                <Button
-                  key={s}
-                  type="button"
-                  variant="outline"
-                  size="xs"
-                  onClick={() => onAskGenie(s)}
-                  className="h-auto max-w-full whitespace-normal rounded-full border-[var(--border)] bg-[var(--canvas)] px-3 py-1.5 text-left text-[12px] font-medium leading-snug text-[var(--ink-muted)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
-                >
-                  {s}
-                </Button>
+                <li key={s}>
+                  <button
+                    type="button"
+                    onClick={() => onAskGenie(s)}
+                    className="text-left underline decoration-white/45 underline-offset-4 hover:decoration-white focus-visible:outline-white"
+                  >
+                    {s}
+                  </button>
+                </li>
               ))}
-            </div>
+            </ul>
           </div>
-
-          <div className="hidden lg:grid lg:grid-cols-2 lg:gap-3">
+          <div className="relative hidden lg:block">
             <img
-              src="/images/biryani.jpg"
-              alt="Aromatic Indian biryani bowl"
-              className="aspect-[4/5] w-full rounded-xl object-cover"
+              src="/images/dosa.jpg"
+              alt="Masala dosa with coconut chutney and sambar"
+              className="absolute inset-0 h-full w-full object-cover"
             />
-            <div className="flex flex-col gap-3">
-              <img
-                src="/images/dosa.jpg"
-                alt="Crisp Mysore masala dosa"
-                className="aspect-[4/3] w-full rounded-xl object-cover"
-              />
-              <img
-                src="/images/paneer.jpg"
-                alt="Kadai paneer with butter naan"
-                className="aspect-[4/3] w-full rounded-xl object-cover"
-              />
-            </div>
           </div>
-        </div>
-      </Card>
-
-      {/* Food Categories */}
-      <section aria-labelledby="cat-heading">
-        <div className="mb-4 flex items-center justify-between">
-          <h2 id="cat-heading" className="text-[18px] font-semibold text-[var(--ink)]">
-            What&apos;s on your mind?
-          </h2>
-          <Button
-            type="button"
-            variant="link"
-            size="sm"
-            onClick={() => onOpenExplore()}
-            className="h-auto gap-1 p-0 text-[13px] font-medium"
-          >
-            All restaurants
-            <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />
-          </Button>
-        </div>
-        <div className="soft-scroll flex gap-4 overflow-x-auto pb-2">
-          {CATEGORY_ITEMS.map((cat) => (
-            <button
-              key={cat.label}
-              type="button"
-              onClick={() => onOpenExplore(cat.cuisine)}
-              className="group flex shrink-0 flex-col items-center gap-2 text-center"
-            >
-              <div className="h-20 w-20 overflow-hidden rounded-full border border-[var(--border)] bg-[var(--surface)] transition-transform group-hover:scale-105">
-                <img src={cat.image} alt={cat.label} className="h-full w-full object-cover" loading="lazy" />
-              </div>
-              <span className="text-[12.5px] font-medium text-[var(--ink)] group-hover:text-primary">
-                {cat.label}
-              </span>
-            </button>
-          ))}
         </div>
       </section>
 
-      {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
-          <span>{error}</span>
-          <Button type="button" variant="link" size="xs" onClick={load} className="h-auto p-0 font-semibold text-danger hover:text-danger">
-            Retry
-          </Button>
+      {/* The rules every list below has already been filtered by */}
+      <div className="border-b border-border">
+        <div className="mx-auto flex max-w-[1280px] flex-wrap items-center gap-x-3 gap-y-1 px-4 py-3 text-[15px] sm:px-6">
+          <VegMark type={rules.diet === 'nonveg' ? 'nonveg' : rules.diet === 'eggetarian' ? 'egg' : 'veg'} />
+          <span className="font-medium">{rulesPhrase(rules)}</span>
+          {sessionRules(rules) && <span className="text-amber">Added in Genie chat: {sessionRules(rules)}</span>}
+          <span className="text-ink-muted">around ₹{user.budget} an order</span>
+          <button type="button" onClick={onOpenProfile} className="text-link sm:ml-auto">
+            Change food rules
+          </button>
         </div>
-      )}
+      </div>
 
-      {/* Database-backed Discovery Sections */}
-      {loading ? (
-        <div className="space-y-8">
-          <SectionSkeleton />
-          <SectionSkeleton />
-        </div>
-      ) : (
-        sections && (
-          <div className="space-y-10">
-            <DiscoveryRow
-              title="Popular near you"
-              subtitle={`Most ordered open kitchens in ${user.city}`}
-              restaurants={sections.popular.slice(0, 3)}
-              onOpenRestaurant={onOpenRestaurant}
-              onSeeAll={() => onOpenExplore()}
-            />
-            <DiscoveryRow
-              title="Top-rated restaurants"
-              subtitle="Highest customer ratings with safe menu options"
-              restaurants={sections.top_rated.slice(0, 3)}
-              onOpenRestaurant={onOpenRestaurant}
-              onSeeAll={() => onOpenExplore()}
-            />
-            <DiscoveryRow
-              title="Quick delivery"
-              subtitle="Fastest estimated arrival to your address"
-              restaurants={sections.quick_delivery.slice(0, 3)}
-              onOpenRestaurant={onOpenRestaurant}
-              onSeeAll={() => onOpenExplore()}
-            />
-            <DiscoveryRow
-              title="Budget-friendly meals"
-              subtitle="Best value picks for two"
-              restaurants={sections.budget_friendly.slice(0, 3)}
-              onOpenRestaurant={onOpenRestaurant}
-              onSeeAll={() => onOpenExplore()}
-            />
-            <DiscoveryRow
-              title="Recommended for you"
-              subtitle={`Personalized for your ${user.diet} profile`}
-              restaurants={sections.recommended.slice(0, 3)}
-              onOpenRestaurant={onOpenRestaurant}
-              onSeeAll={() => onOpenExplore()}
-            />
+      <div className="mx-auto max-w-[1280px] px-4 pb-16 sm:px-6 sm:pb-24">
+        {liveOrder && (
+          <button
+            type="button"
+            onClick={() => onOpenOrder(liveOrder.id)}
+            className="mt-6 grid w-full items-center gap-x-6 gap-y-2 border-y border-ink py-4 text-left hover:bg-surface-subtle sm:grid-cols-[auto_minmax(0,1fr)_auto] sm:px-2"
+          >
+            <span>
+              <span className="font-semibold text-primary">{STATUS_TEXT[liveOrder.status]}</span>
+              <span className="text-ink-muted">, from {liveOrder.restaurant_name}</span>
+            </span>
+            <OrderProgress status={liveOrder.status} />
+            <span className="font-medium">{liveOrder.remaining_eta_minutes} min</span>
+          </button>
+        )}
+
+        {/* Cuisines */}
+        <section aria-labelledby="cat-heading" className="mt-10">
+          <h2 id="cat-heading" className="visually-hidden">Browse by cuisine</h2>
+          <div className="soft-scroll -mx-4 flex gap-1 overflow-x-auto px-4 sm:mx-0 sm:px-0">
+            {CATEGORY_ITEMS.map((cat) => (
+              <button
+                key={cat.label}
+                type="button"
+                onClick={() => onOpenExplore(cat.cuisine)}
+                className="group w-[118px] shrink-0 text-left lg:w-auto lg:flex-1"
+              >
+                <img
+                  src={cat.image}
+                  alt=""
+                  className="aspect-[4/5] w-full object-cover transition-[filter] group-hover:brightness-90"
+                  loading="lazy"
+                />
+                <span className="mt-2 block text-[15px] font-medium group-hover:text-primary">{cat.label}</span>
+              </button>
+            ))}
           </div>
-        )
-      )}
+          <p className="mt-3 text-[15px] text-ink-muted">
+            Also{' '}
+            <button type="button" onClick={() => onOpenExplore('Seafood')} className="text-link text-ink">
+              seafood
+            </button>
+            , or{' '}
+            <button type="button" onClick={() => onOpenExplore()} className="text-link text-ink">
+              every restaurant in {user.city}
+            </button>
+          </p>
+        </section>
+
+        {error && (
+          <div className="mt-10">
+            <ErrorNote onRetry={load}>{error}</ErrorNote>
+          </div>
+        )}
+
+        {loading && !sections ? (
+          <div className="mt-14 grid gap-10 lg:grid-cols-[minmax(0,1fr)_400px]" aria-hidden="true">
+            <div className="space-y-4">
+              {[1, 2, 3, 4, 5, 6].map((i) => (
+                <Skeleton key={i} className="h-11 w-full bg-surface-subtle" />
+              ))}
+            </div>
+            <Skeleton className="h-96 w-full bg-surface-subtle" />
+          </div>
+        ) : (
+          sections && (
+            <Discovery
+              city={user.city}
+              sections={sections}
+              onOpenRestaurant={onOpenRestaurant}
+              onOpenExplore={() => onOpenExplore()}
+              onAddDish={onAddDish}
+            />
+          )
+        )}
+      </div>
     </div>
   );
 }
 
-function DiscoveryRow({
-  title,
-  subtitle,
-  restaurants,
+function Discovery({
+  city,
+  sections,
   onOpenRestaurant,
-  onSeeAll,
+  onOpenExplore,
+  onAddDish,
+}: {
+  city: string;
+  sections: Sections;
+  onOpenRestaurant: (id: string) => void;
+  onOpenExplore: () => void;
+  onAddDish: (dish: DishView) => void;
+}) {
+  const top = sections.top_rated.find((r) => (r.top_safe_dishes?.length ?? 0) > 0) ?? sections.top_rated[0];
+  // One dish per recommended kitchen, skipping the featured one, so the list stays varied.
+  const dishes = sections.recommended
+    .filter((r) => r.id !== top?.id && r.is_open)
+    .flatMap((r) => (r.top_safe_dishes ?? []).slice(0, 2).map((d) => ({ ...d, restaurant_name: r.name })))
+    .slice(0, 6);
+
+  return (
+    <>
+      <div className="mt-14 grid grid-cols-1 gap-x-10 gap-y-14 lg:grid-cols-[minmax(0,1fr)_300px] xl:gap-x-14 xl:grid-cols-[minmax(0,1fr)_400px]">
+        <section aria-labelledby="popular-heading">
+          <div className="flex items-baseline justify-between gap-4 border-b border-ink pb-3">
+            <h2 id="popular-heading" className="display text-[30px]">Popular in {city}</h2>
+            <button
+              type="button"
+              onClick={onOpenExplore}
+              className="inline-flex shrink-0 items-center gap-1 font-medium text-primary hover:text-primary-hover"
+            >
+              See all <ArrowRight className="h-4 w-4" aria-hidden="true" />
+            </button>
+          </div>
+          <ul>
+            {sections.popular.map((r) => (
+              <RestaurantRow key={r.id} restaurant={r} onOpen={onOpenRestaurant} />
+            ))}
+          </ul>
+        </section>
+
+        {top && <Featured restaurant={top} onOpen={onOpenRestaurant} />}
+      </div>
+
+      <div className="mt-16 grid grid-cols-1 gap-x-14 gap-y-12 md:grid-cols-2 lg:grid-cols-[1.35fr_1fr_1fr]">
+        {dishes.length > 0 && (
+          <section aria-labelledby="dishes-heading" className="md:col-span-2 lg:col-span-1">
+            <h2 id="dishes-heading" className="border-b border-ink pb-2.5 text-[19px] font-semibold">
+              Dishes that fit your rules
+            </h2>
+            <ul>
+              {dishes.map((d) => (
+                <DishRow key={d.id} dish={d} onAdd={onAddDish} />
+              ))}
+            </ul>
+          </section>
+        )}
+        <Ranked
+          title="Soonest at your door"
+          rows={sections.quick_delivery}
+          metric={(r) => `${r.eta_minutes} min`}
+          onOpen={onOpenRestaurant}
+        />
+        <Ranked
+          title="Cheapest for two"
+          rows={sections.budget_friendly}
+          metric={(r) => (r.price_for_two ? `₹${r.price_for_two}` : '')}
+          onOpen={onOpenRestaurant}
+        />
+      </div>
+    </>
+  );
+}
+
+function Featured({ restaurant: r, onOpen }: { restaurant: RestaurantView; onOpen: (id: string) => void }) {
+  const photo = getCuisinePhoto(r.cuisine);
+  return (
+    <section aria-labelledby="featured-heading">
+      {photo && <img src={photo} alt="" className="aspect-[5/3] w-full object-cover" loading="lazy" />}
+      <h2 id="featured-heading" className="display mt-4 text-[30px]">{r.name}</h2>
+      <p className="mt-1.5 flex flex-wrap gap-x-3 text-ink-muted">
+        <span className="text-ink"><Rating value={r.rating} /></span>
+        <span>Highest rated nearby</span>
+        <span>{r.eta_minutes} min</span>
+      </p>
+      {r.top_safe_dishes && r.top_safe_dishes.length > 0 && (
+        <dl className="mt-4 space-y-2 text-[15px]">
+          {r.top_safe_dishes.slice(0, 4).map((d) => (
+            <LeaderRow key={d.id} label={d.name} value={`₹${d.price}`} />
+          ))}
+        </dl>
+      )}
+      <Button
+        type="button"
+        variant="outline"
+        onClick={() => onOpen(r.id)}
+        className="mt-5 h-10 border-ink px-4 text-[15px]"
+      >
+        Open the menu
+      </Button>
+    </section>
+  );
+}
+
+/** Lists sorted by one number put that number first. */
+function Ranked({
+  title,
+  rows,
+  metric,
+  onOpen,
 }: {
   title: string;
-  subtitle: string;
-  restaurants: RestaurantView[];
-  onOpenRestaurant: (id: string) => void;
-  onSeeAll: () => void;
+  rows: RestaurantView[];
+  metric: (r: RestaurantView) => string;
+  onOpen: (id: string) => void;
 }) {
-  if (!restaurants.length) return null;
+  if (!rows.length) return null;
   return (
     <section>
-      <div className="mb-4 flex items-end justify-between gap-2">
-        <div>
-          <h2 className="text-[19px] font-semibold text-[var(--ink)]">{title}</h2>
-          <p className="mt-0.5 text-[12.5px] text-[var(--ink-muted)]">{subtitle}</p>
-        </div>
-        <Button
-          type="button"
-          variant="link"
-          size="sm"
-          onClick={onSeeAll}
-          className="h-auto shrink-0 p-0 text-[12.5px] font-medium"
-        >
-          See all
-        </Button>
-      </div>
-      <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 lg:grid-cols-3">
-        {restaurants.map((r) => (
-          <RestaurantMiniCard key={r.id} restaurant={r} onInspect={onOpenRestaurant} />
+      <h2 className="border-b border-ink pb-2.5 text-[19px] font-semibold">{title}</h2>
+      <ol>
+        {rows.slice(0, 5).map((r) => (
+          <li key={r.id} className="border-b border-border last:border-b-0">
+            <button
+              type="button"
+              onClick={() => onOpen(r.id)}
+              className="group grid w-full grid-cols-[76px_minmax(0,1fr)] items-baseline py-2.5 text-left hover:bg-surface-subtle"
+            >
+              <span className="display text-[22px] group-hover:text-primary">{metric(r)}</span>
+              <span className="min-w-0">
+                <span className="block truncate font-medium">{r.name}</span>
+                <span className="block truncate text-[13.5px] text-ink-subtle">{r.cuisine}</span>
+              </span>
+            </button>
+          </li>
         ))}
-      </div>
+      </ol>
     </section>
   );
 }

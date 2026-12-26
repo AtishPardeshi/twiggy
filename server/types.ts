@@ -79,6 +79,16 @@ export interface UserProfile {
   created_at: string;
 }
 
+/** What is enforced right now: the saved profile plus anything stricter the user told Genie in this conversation. */
+export interface ActiveRestrictions {
+  diet: Diet;
+  allergens: Allergen[];
+  /** Set only when the conversation is stricter than the profile. */
+  session_diet: Diet | null;
+  /** Allergens from the conversation that are not in the profile. */
+  session_allergens: Allergen[];
+}
+
 export interface SavedAddress {
   id: string;
   user_id: string;

@@ -1,19 +1,8 @@
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-  ChevronDown,
-  ClipboardList,
-  Compass,
-  Home,
-  MapPin,
-  ShieldCheck,
-  ShoppingBag,
-  Sparkles,
-  Tag,
-  Terminal,
-  User,
-} from 'lucide-react';
+import { Home, MessageSquareText, ReceiptText, Search, ShoppingBag } from 'lucide-react';
 import { api, getStoredToken, setStoredToken, streamChatMessage } from './api';
 import type {
+  ActiveRestrictions,
   CartView,
   ChatBubble,
   DishView,
@@ -37,9 +26,8 @@ import { ProfilePage } from './pages/ProfilePage';
 import { GeniePage } from './pages/GeniePage';
 import { TrustLabPage } from './pages/TrustLabPage';
 import { Button } from '@/components/ui/button';
-import { Badge } from '@/components/ui/badge';
-import { Separator } from '@/components/ui/separator';
-import { Tooltip, TooltipContent, TooltipProvider, TooltipTrigger } from '@/components/ui/tooltip';
+import { TooltipProvider } from '@/components/ui/tooltip';
+import { isActiveOrder, TwiggyMark } from './components/Primitives';
 
 type Route =
   | { page: 'home' }
@@ -83,18 +71,6 @@ function routePath(r: Route): string {
   }
 }
 
-function TwiggyMark() {
-  return (
-    <svg viewBox="0 0 24 24" aria-hidden="true" className="h-5 w-5 shrink-0">
-      <path
-        fill="var(--primary)"
-        d="M12 2.5C7.6 2.5 4 6.1 4 10.5c0 5.3 6.2 10.2 7.4 11 .4.3.9.3 1.2 0 1.2-.8 7.4-5.7 7.4-11 0-4.4-3.6-8-8-8z"
-      />
-      <circle cx="12" cy="10.2" r="3" fill="#ffffff" />
-    </svg>
-  );
-}
-
 export default function App() {
   const [route, setRoute] = useState<Route>(() => parseRoute(window.location.pathname));
   const [user, setUser] = useState<UserProfile | null>(null);
@@ -108,6 +84,7 @@ export default function App() {
   const [sending, setSending] = useState(false);
   const [voiceOutput, setVoiceOutput] = useState(false);
 
+  const [restrictions, setRestrictions] = useState<ActiveRestrictions | null>(null);
   const [cart, setCart] = useState<CartView | null>(null);
   const [orders, setOrders] = useState<OrderView[]>([]);
   const [memory, setMemory] = useState<MemoryItem[]>([]);
@@ -117,6 +94,7 @@ export default function App() {
   const [showMcpModal, setShowMcpModal] = useState(false);
   const [showGroupModal, setShowGroupModal] = useState(false);
   const [toast, setToast] = useState('');
+  const [otherKitchen, setOtherKitchen] = useState<DishView | null>(null);
 
   const navigate = useCallback((next: Route) => {
     const target = routePath(next);
@@ -139,6 +117,11 @@ export default function App() {
   }, []);
 
   const refreshData = useCallback(async () => {
+    // On its own, so a failure elsewhere cannot leave the wrong food rules on screen
+    const rulesReq = api
+      .getRestrictions()
+      .then((r) => setRestrictions(r.restrictions))
+      .catch(() => {});
     try {
       const [cartRes, ordRes, memRes, sugRes] = await Promise.all([
         api.getCart(),
@@ -153,6 +136,7 @@ export default function App() {
     } catch {
       // ignore transient error
     }
+    await rulesReq;
   }, []);
 
   const hydrateSession = useCallback(
@@ -160,6 +144,7 @@ export default function App() {
       setStoredToken(activeToken);
       setToken(activeToken);
       setUser(activeUser);
+      setRestrictions(null);
       if (activeUser.language) setReplyLang(activeUser.language);
       const [histRes] = await Promise.all([api.getChatHistory(), refreshData()]);
       const restored: ChatBubble[] = histRes.messages.map((m) => ({
@@ -292,7 +277,7 @@ export default function App() {
         text,
         {
           onStatus: (message) => patchBot((b) => ({ ...b, status: message })),
-          onToolStart: (ev) => patchBot((b) => ({ ...b, status: `Running ${ev.tool.replace(/_/g, ' ')}` })),
+          onToolStart: (ev) => patchBot((b) => ({ ...b, status: `Checking: ${ev.tool.replace(/_/g, ' ')}` })),
           onToolEnd: (trace) => patchBot((b) => ({ ...b, tool_calls: [...(b.tool_calls ?? []), trace] })),
           onToken: (delta) => patchBot((b) => ({ ...b, status: undefined, content: b.content + delta })),
           onRestaurants: (restaurants) => patchBot((b) => ({ ...b, restaurants })),
@@ -319,7 +304,10 @@ export default function App() {
             speakIfEnabled(replyText);
             void refreshData();
           },
-          onError: (msg) => patchBot((b) => ({ ...b, streaming: false, status: undefined, content: msg })),
+          onError: (msg) => {
+            patchBot((b) => ({ ...b, streaming: false, status: undefined, content: msg }));
+            void refreshData();
+          },
         },
         replyLang,
       );
@@ -336,12 +324,23 @@ export default function App() {
     } catch (err) {
       const e = err as Error & { code?: string };
       if (e.code === 'DIFFERENT_RESTAURANT') {
-        const res = await api.addToCart(dish.id, 1, true);
-        setCart(res.cart);
-        showToast(`Replaced cart with ${dish.name}`);
+        setOtherKitchen(dish);
       } else {
         showToast(e.message || 'Blocked by your profile rules');
       }
+    }
+  };
+
+  const handleStartNewOrder = async () => {
+    if (!otherKitchen) return;
+    const dish = otherKitchen;
+    setOtherKitchen(null);
+    try {
+      const res = await api.addToCart(dish.id, 1, true);
+      setCart(res.cart);
+      showToast(`Started a new order with ${dish.name}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Could not start a new order');
     }
   };
 
@@ -370,167 +369,138 @@ export default function App() {
       <div className="flex min-h-screen items-center justify-center bg-[var(--canvas)]">
         <div className="flex items-center gap-2.5 text-sm font-medium text-[var(--ink-muted)]">
           <TwiggyMark />
-          <span>Loading Twiggy</span>
+          <span>Loading menus</span>
         </div>
       </div>
     );
   }
 
-  const activeOrdersCount = orders.filter((o) => !['DELIVERED', 'CANCELLED'].includes(o.status)).length;
+  const rules: ActiveRestrictions = restrictions ?? {
+    diet: user.diet,
+    allergens: user.allergens,
+    session_diet: null,
+    session_allergens: [],
+  };
+  const activeOrdersCount = orders.filter((o) => isActiveOrder(o.status)).length;
   const isGenie = route.page === 'genie';
 
-  const navItems: Array<{ id: Route['page']; label: string; route: Route; icon: React.ComponentType<{ className?: string; 'aria-hidden'?: 'true' }> }> = [
-    { id: 'home', label: 'Home', route: { page: 'home' }, icon: Home },
-    { id: 'explore', label: 'Explore', route: { page: 'explore' }, icon: Compass },
-    { id: 'offers', label: 'Offers', route: { page: 'offers' }, icon: Tag },
-    { id: 'orders', label: 'Orders', route: { page: 'orders' }, icon: ClipboardList },
-    { id: 'trust', label: 'Trust Lab', route: { page: 'trust' }, icon: ShieldCheck },
-    { id: 'genie', label: 'Genie AI', route: { page: 'genie' }, icon: Sparkles },
+  const navItems: Array<{ id: Route['page']; label: string; route: Route }> = [
+    { id: 'genie', label: 'Genie', route: { page: 'genie' } },
+    { id: 'explore', label: 'Restaurants', route: { page: 'explore' } },
+    { id: 'offers', label: 'Offers', route: { page: 'offers' } },
+    { id: 'orders', label: 'Orders', route: { page: 'orders' } },
+    { id: 'trust', label: 'Trust Lab', route: { page: 'trust' } },
   ];
+
+  const cartItemCount = cart?.item_count ?? 0;
 
   return (
     <TooltipProvider delay={250}>
-      <div className={`flex flex-col bg-[var(--canvas)] text-[var(--ink)] ${isGenie ? 'h-dvh overflow-hidden pb-14 lg:pb-0' : 'min-h-screen pb-16 lg:pb-0'}`}>
-        {/* Primary Top Navigation */}
-        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-center justify-between gap-3 border-b border-[var(--border)] bg-[var(--surface)] px-4 sm:px-6">
-          <div className="flex min-w-0 items-center gap-3">
-            <Button
-              type="button"
-              variant="ghost"
-              size="sm"
-              onClick={() => navigate({ page: 'home' })}
-              className="h-9 shrink-0 gap-2 px-1.5 text-[var(--ink)] hover:bg-transparent"
-            >
-              <TwiggyMark />
-              <span className="text-[16px] font-semibold tracking-tight">Twiggy</span>
-            </Button>
+      <div
+        className={`flex flex-col bg-canvas text-ink ${
+          isGenie
+            ? 'h-dvh overflow-hidden pb-[calc(3.5rem+env(safe-area-inset-bottom))] lg:pb-0'
+            : 'min-h-screen pb-[calc(4rem+env(safe-area-inset-bottom))] lg:pb-0'
+        }`}
+      >
+        <a
+          href="#main-content"
+          className="visually-hidden fixed top-2 left-2 z-50 rounded-md bg-surface px-3 py-2 text-[13px] font-semibold text-ink shadow-md ring-1 ring-border-strong"
+        >
+          Skip to main content
+        </a>
 
-            <Separator orientation="vertical" className="hidden h-5 md:block" />
+        <header className="sticky top-0 z-40 flex h-14 shrink-0 items-stretch gap-4 border-b border-border bg-surface px-4 sm:px-6 lg:gap-8">
+          <button
+            type="button"
+            onClick={() => navigate({ page: 'home' })}
+            aria-label="Twiggy home"
+            className="flex shrink-0 items-center gap-1.5"
+          >
+            <TwiggyMark />
+            <span className="display text-[24px] leading-none">Twiggy</span>
+          </button>
 
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => navigate({ page: 'profile' })}
-                    className="hidden h-8 min-w-0 items-center gap-1 px-2 text-left md:inline-flex"
-                  />
-                }
-              >
-                <MapPin className="h-3.5 w-3.5 shrink-0 text-primary" aria-hidden="true" />
-                <span className="text-[12.5px] font-semibold text-[var(--ink)]">{user.city}</span>
-                <span className="max-w-[140px] truncate text-[12px] font-normal text-[var(--ink-subtle)]">
-                  {user.address.split(',')[0]}
-                </span>
-                <ChevronDown className="h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Change delivery address</TooltipContent>
-            </Tooltip>
-          </div>
-
-          {/* Desktop Nav Links */}
-          <nav aria-label="Main navigation" className="hidden items-center gap-1 lg:flex">
+          <nav aria-label="Main navigation" className="hidden items-stretch gap-6 lg:flex">
             {navItems.map((item) => {
               const active =
                 route.page === item.id ||
                 (item.id === 'explore' && route.page === 'restaurant') ||
                 (item.id === 'orders' && route.page === 'order_detail');
               return (
-                <Button
+                <button
                   key={item.id}
                   type="button"
-                  variant="ghost"
-                  size="sm"
                   onClick={() => navigate(item.route)}
-                  className={`h-8 gap-1.5 px-3 text-[13px] font-medium ${
-                    active
-                      ? item.id === 'genie'
-                        ? 'bg-primary-soft font-semibold text-primary hover:bg-primary-soft hover:text-primary'
-                        : 'bg-[var(--surface-subtle)] font-semibold text-[var(--ink)] hover:bg-[var(--surface-subtle)]'
-                      : 'text-[var(--ink-muted)] hover:bg-[var(--canvas)] hover:text-[var(--ink)]'
+                  aria-current={active ? 'page' : undefined}
+                  className={`flex items-center gap-1.5 border-y-2 border-t-transparent text-[15px] ${
+                    active ? 'border-b-primary font-semibold' : 'border-b-transparent text-ink-muted hover:text-ink'
                   }`}
                 >
-                  <span>{item.label}</span>
+                  {item.label}
                   {item.id === 'orders' && activeOrdersCount > 0 && (
-                    <span className="live-dot h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
+                    <span className="font-semibold text-primary">
+                      {activeOrdersCount}
+                      <span className="visually-hidden"> in progress</span>
+                    </span>
                   )}
-                </Button>
+                </button>
               );
             })}
           </nav>
 
-          {/* Right Utility Controls */}
-          <div className="flex shrink-0 items-center gap-1.5">
+          <div className="ml-auto flex min-w-0 items-center gap-3 sm:gap-5">
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'profile' })}
+              title={user.address}
+              className="hidden max-w-[260px] truncate text-[15px] hover:text-primary md:block"
+            >
+              <span className="text-ink-subtle">To </span>
+              {user.address.split(',')[0]}, {user.city}
+            </button>
+
             <LanguagePicker languages={languages} value={replyLang} onChange={handleLanguageChange} />
 
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => setShowMcpModal(true)}
-                    aria-label="Open MCP config"
-                    className="hidden h-8 gap-1 px-2 text-[12px] font-medium text-[var(--ink-muted)] xl:inline-flex"
-                  />
-                }
-              >
-                <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                <span>MCP</span>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">MCP endpoint &amp; bearer token</TooltipContent>
-            </Tooltip>
-
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => navigate({ page: 'checkout' })}
-                    aria-label="Open cart and checkout"
-                    className="h-8 gap-1.5 px-2.5 text-[12.5px] font-medium"
-                  />
-                }
-              >
-                <ShoppingBag className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
-                <Badge
-                  variant={cart && cart.item_count > 0 ? 'default' : 'secondary'}
-                  className="font-mono-num h-4.5 min-w-4.5 px-1 text-[10.5px] font-semibold"
-                >
-                  {cart?.item_count ?? 0}
-                </Badge>
-              </TooltipTrigger>
-              <TooltipContent side="bottom">Cart &amp; checkout</TooltipContent>
-            </Tooltip>
-
-            <Button
+            <button
               type="button"
-              variant="outline"
-              size="sm"
               onClick={() => navigate({ page: 'profile' })}
-              aria-label="Open profile"
-              className="h-8 gap-1.5 px-2 text-[12.5px] font-medium"
+              aria-label={`Profile, ${user.name}`}
+              aria-current={route.page === 'profile' ? 'page' : undefined}
+              className="flex min-h-9 items-center gap-1.5 text-[15px] hover:text-primary"
             >
-              {user.avatar_url ? (
-                <img src={user.avatar_url} alt="" className="h-5 w-5 rounded-full object-cover" referrerPolicy="no-referrer" />
-              ) : (
-                <User className="h-3.5 w-3.5 text-[var(--ink-muted)]" aria-hidden="true" />
+              {user.avatar_url && (
+                <img src={user.avatar_url} alt="" className="h-6 w-6 rounded-full object-cover" referrerPolicy="no-referrer" />
               )}
-              <span className="hidden max-w-[72px] truncate sm:inline">{user.name.split(' ')[0]}</span>
-            </Button>
+              <span className="max-w-[90px] truncate">{user.name.split(' ')[0]}</span>
+            </button>
+
+            <button
+              type="button"
+              onClick={() => navigate({ page: 'checkout' })}
+              aria-label={`Cart, ${cartItemCount} ${cartItemCount === 1 ? 'item' : 'items'}`}
+              className={`hidden h-9 items-center gap-2 rounded-md px-3 text-[15px] font-medium transition-colors lg:flex ${
+                cartItemCount > 0
+                  ? 'bg-primary text-white hover:bg-primary-hover'
+                  : 'border border-border-strong hover:border-ink'
+              }`}
+            >
+              <ShoppingBag className="h-4 w-4" aria-hidden="true" />
+              {cartItemCount > 0 ? `${cartItemCount} · ₹${cart?.pricing.total}` : 'Cart'}
+            </button>
           </div>
         </header>
 
       {/* Main Content */}
-      <main className={isGenie ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1'}>
+      <main id="main-content" className={isGenie ? 'min-h-0 flex-1 overflow-hidden' : 'flex-1'}>
         {route.page === 'home' && (
           <HomePage
             user={user}
+            rules={rules}
+            orders={orders}
+            onOpenOrder={(id) => navigate({ page: 'order_detail', id })}
+            onOpenProfile={() => navigate({ page: 'profile' })}
+            onAddDish={handleAddDish}
             onAskGenie={handleSendChat}
             onOpenExplore={(cuisine) => navigate({ page: 'explore', cuisine })}
             onOpenRestaurant={(id) => navigate({ page: 'restaurant', id })}
@@ -539,6 +509,7 @@ export default function App() {
         {route.page === 'explore' && (
           <ExplorePage
             user={user}
+            rules={rules}
             initialCuisine={route.cuisine}
             onOpenRestaurant={(id) => navigate({ page: 'restaurant', id })}
           />
@@ -546,6 +517,7 @@ export default function App() {
         {route.page === 'restaurant' && (
           <RestaurantPage
             restaurantId={route.id}
+            rules={rules}
             cart={cart}
             onBack={() => navigate({ page: 'explore' })}
             onAddDish={handleAddDish}
@@ -567,6 +539,7 @@ export default function App() {
         {route.page === 'checkout' && (
           <CheckoutPage
             user={user}
+            rules={rules}
             cart={cart}
             onCartChange={setCart}
             onUserChange={(u) => {
@@ -599,10 +572,11 @@ export default function App() {
             onCancel={handleCancelOrder}
           />
         )}
-        {route.page === 'trust' && <TrustLabPage />}
+        {route.page === 'trust' && <TrustLabPage onOpenMcp={() => setShowMcpModal(true)} />}
         {route.page === 'profile' && (
           <ProfilePage
             user={user}
+            rules={rules}
             languages={languages}
             onUserUpdated={(u) => {
               setUser(u);
@@ -617,6 +591,7 @@ export default function App() {
         {route.page === 'genie' && (
           <GeniePage
             user={user}
+            rules={rules}
             messages={messages}
             sending={sending}
             cart={cart}
@@ -647,41 +622,110 @@ export default function App() {
         )}
       </main>
 
+      {/* Everything that is not part of ordering lives here, which also makes it reachable on a phone */}
+      {!isGenie && (
+        <footer className="border-t border-ink">
+          <div className="mx-auto flex max-w-[1280px] flex-wrap items-baseline justify-between gap-x-10 gap-y-4 px-4 py-7 text-[15px] sm:px-6">
+            <p className="text-ink-muted">
+              Good food. Great mood. Delivered. <span className="text-ink-subtle">Payments are simulated.</span>
+            </p>
+            <ul className="flex flex-wrap gap-x-6 gap-y-2">
+              <li><button type="button" className="text-link" onClick={() => navigate({ page: 'offers' })}>Offers</button></li>
+              <li><button type="button" className="text-link" onClick={() => setShowGroupModal(true)}>Group order</button></li>
+              <li><button type="button" className="text-link" onClick={() => navigate({ page: 'trust' })}>Trust Lab</button></li>
+              <li><button type="button" className="text-link" onClick={() => setShowMcpModal(true)}>Connect over MCP</button></li>
+            </ul>
+          </div>
+        </footer>
+      )}
+
       {/* Mobile Bottom Tab Bar */}
       <nav
         aria-label="Mobile navigation"
-        className="fixed right-0 bottom-0 left-0 z-40 flex h-14 items-center justify-around border-t border-[var(--border)] bg-[var(--surface)] lg:hidden"
+        className="fixed right-0 bottom-0 left-0 z-40 flex min-h-14 items-stretch justify-around border-t border-border bg-surface pb-[env(safe-area-inset-bottom)] lg:hidden"
       >
         {[
           { id: 'home', label: 'Home', route: { page: 'home' as const }, icon: Home },
-          { id: 'explore', label: 'Explore', route: { page: 'explore' as const }, icon: Compass },
-          { id: 'genie', label: 'Genie', route: { page: 'genie' as const }, icon: Sparkles },
-          { id: 'orders', label: 'Orders', route: { page: 'orders' as const }, icon: ClipboardList },
+          { id: 'explore', label: 'Browse', route: { page: 'explore' as const }, icon: Search },
+          { id: 'genie', label: 'Genie', route: { page: 'genie' as const }, icon: MessageSquareText },
+          { id: 'orders', label: 'Orders', route: { page: 'orders' as const }, icon: ReceiptText },
           { id: 'checkout', label: 'Cart', route: { page: 'checkout' as const }, icon: ShoppingBag },
         ].map((item) => {
           const Icon = item.icon;
-          const active = route.page === item.id;
+          const active =
+            route.page === item.id ||
+            (item.id === 'explore' && route.page === 'restaurant') ||
+            (item.id === 'orders' && route.page === 'order_detail');
+          const showOrdersDot = item.id === 'orders' && activeOrdersCount > 0;
+          const showCartCount = item.id === 'checkout' && cartItemCount > 0;
           return (
             <button
               key={item.id}
               type="button"
               onClick={() => navigate(item.route)}
-              className={`flex flex-1 flex-col items-center justify-center gap-0.5 text-[10.5px] font-medium ${
-                active ? 'text-primary' : 'text-[var(--ink-muted)]'
+              aria-current={active ? 'page' : undefined}
+              className={`relative flex min-h-14 flex-1 flex-col items-center justify-center gap-0.5 text-[12px] ${
+                active ? 'font-semibold text-primary' : 'text-ink-muted'
               }`}
             >
-              <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+              <span className="relative inline-flex items-center justify-center">
+                <Icon className="h-4.5 w-4.5" aria-hidden="true" />
+                {showOrdersDot && (
+                  <>
+                    <span
+                      className="live-dot absolute -top-0.5 -right-1 h-1.5 w-1.5 rounded-full bg-primary"
+                      aria-hidden="true"
+                    />
+                    <span className="visually-hidden">({activeOrdersCount} active)</span>
+                  </>
+                )}
+                {showCartCount && (
+                  <>
+                    <span
+                      aria-hidden="true"
+                      className="absolute -top-1.5 -right-2.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold leading-none text-primary-foreground"
+                    >
+                      {cartItemCount > 99 ? '99+' : cartItemCount}
+                    </span>
+                    <span className="visually-hidden">({cartItemCount} {cartItemCount === 1 ? 'item' : 'items'})</span>
+                  </>
+                )}
+              </span>
               <span>{item.label}</span>
             </button>
           );
         })}
       </nav>
 
+      {/* One order, one kitchen: ask before throwing away what is already picked */}
+      {otherKitchen && (
+        <div
+          role="alertdialog"
+          aria-label="Start a new order?"
+          onKeyDown={(e) => e.key === 'Escape' && setOtherKitchen(null)}
+          className="fixed right-4 bottom-[calc(4.5rem+env(safe-area-inset-bottom))] left-4 z-50 mx-auto max-w-[520px] rounded-md bg-ink p-4 text-white shadow-lg lg:bottom-6"
+        >
+          <p className="text-[16px]">
+            Your order is from {cart?.restaurant_name ?? 'another restaurant'}. Adding {otherKitchen.name} starts a new one and
+            drops those dishes.
+          </p>
+          <div className="mt-3 flex gap-2">
+            <Button type="button" autoFocus onClick={() => setOtherKitchen(null)} className="h-10 bg-white px-4 text-[15px] text-ink hover:bg-white/90">
+              Keep my order
+            </Button>
+            <Button type="button" variant="ghost" onClick={handleStartNewOrder} className="h-10 px-4 text-[15px] text-white hover:bg-white/15 hover:text-white">
+              Start a new one
+            </Button>
+          </div>
+        </div>
+      )}
+
       {/* Toast */}
-      {toast && (
+      {toast && !otherKitchen && (
         <div
           role="status"
-          className="fixed bottom-20 left-1/2 z-50 -translate-x-1/2 rounded-lg bg-[var(--ink)] px-3.5 py-2 text-[12.5px] font-medium text-white shadow-md lg:bottom-5"
+          aria-live="polite"
+          className="fixed bottom-[calc(4.75rem+env(safe-area-inset-bottom))] left-1/2 z-50 max-w-[calc(100vw-32px)] -translate-x-1/2 rounded-md bg-ink px-4 py-2.5 text-center text-[15px] font-medium text-primary-foreground shadow-md lg:bottom-5"
         >
           {toast}
         </div>
@@ -716,7 +760,8 @@ export default function App() {
       <GroupOrderDialog
         open={showGroupModal}
         onClose={() => setShowGroupModal(false)}
-        restaurantId={cart?.restaurant_id ?? null}
+        viewedRestaurantId={route.page === 'restaurant' ? route.id : null}
+        cartRestaurantId={cart?.restaurant_id ?? null}
         onImportDone={(msg) => {
           void refreshData();
           showToast(msg);

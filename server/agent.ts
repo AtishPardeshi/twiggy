@@ -1,6 +1,7 @@
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StreamableHTTPClientTransport } from '@modelcontextprotocol/sdk/client/streamableHttp.js';
-import { getChatState, saveChatState } from './commerce.js';
+import { getUserById } from './auth.js';
+import { getChatState, saveChatState, stricterDiet } from './commerce.js';
 import { getDb } from './db.js';
 import {
   computeOrderPricing,
@@ -1123,7 +1124,7 @@ function buildSystemPrompt(user: UserProfile, state: ChatState, language: string
 Language requirement (STRICT): Respond ONLY in ${langMeta.name} (${langMeta.nativeName}, code: ${langMeta.code}, script: ${langMeta.script}). Keep dish names, order IDs, confirmation IDs, and rupee amounts (₹) exact.
 
 User profile (authoritative, never relax):
-- Diet: ${user.diet}
+- Diet: ${stricterDiet(user.diet, state.session_diet_override)}
 - Blocked allergens: ${[...new Set([...user.allergens, ...state.session_allergens])].join(', ') || 'none'}
 - Default budget: ₹${user.budget}
 - Locked delivery address: ${user.address}
@@ -1169,6 +1170,8 @@ export async function runGenieAgent(params: {
       state.session_diet_override = intent.dietOverride;
     }
   }
+  // Tools read these from the database, so save them before any tool runs: this turn's menus and bill must follow them too.
+  if (intent.extraAllergens.length > 0 || intent.dietOverride) saveChatState(user.id, state);
   if (intent.maxTotal !== null) {
     state.last_max_total = intent.maxTotal;
   }
@@ -2130,6 +2133,9 @@ export async function runGenieAgent(params: {
       }
     }
 
+    // The profile diet was changed while this reply was being written: that choice wins over the older chat rule.
+    const savedDiet = getUserById(user.id)?.diet;
+    if (savedDiet && savedDiet !== user.diet) state.session_diet_override = null;
     saveChatState(user.id, state);
     await streamText(reply, emit);
 

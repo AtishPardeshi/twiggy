@@ -1,15 +1,34 @@
 import React, { useEffect, useState } from 'react';
-import { MapPin, Plus, ShieldCheck, Terminal, Trash2 } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { api } from '../api';
-import { ALL_ALLERGENS, ALL_CITIES, type Allergen, type Diet, type IndianLanguage, type SavedAddress, type UserProfile } from '../types';
+import { ALL_ALLERGENS, ALL_CITIES, type ActiveRestrictions, type Allergen, type Diet, type IndianLanguage, type SavedAddress, type UserProfile } from '../types';
+import { allergenName, DIET_NAME, sessionRules, VegMark } from '../components/Primitives';
+
+const DIETS: Array<{ id: Diet; mark: 'veg' | 'egg' | 'nonveg'; desc: string }> = [
+  { id: 'veg', mark: 'veg', desc: 'No meat, fish or egg' },
+  { id: 'jain', mark: 'veg', desc: 'Only Jain-friendly dishes' },
+  { id: 'eggetarian', mark: 'egg', desc: 'Egg is fine, meat is not' },
+  { id: 'nonveg', mark: 'nonveg', desc: 'No restriction' },
+];
+
+const field = 'h-10 w-full rounded-md border border-border-strong bg-surface px-3 text-[16px] placeholder:text-ink-subtle';
+const fieldLabel = 'mb-1 block text-[14px] text-ink-muted';
+
+function Group({ title, note, children }: { title: string; note: string; children: React.ReactNode }) {
+  return (
+    <section className="grid gap-x-14 gap-y-5 border-t border-ink pt-5 pb-12 md:grid-cols-[260px_minmax(0,1fr)]">
+      <div>
+        <h2 className="text-[19px] font-semibold">{title}</h2>
+        <p className="mt-1 max-w-sm text-[15px] text-ink-muted">{note}</p>
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
 
 export function ProfilePage({
   user,
+  rules,
   languages,
   onUserUpdated,
   onOpenAuthModal,
@@ -17,6 +36,7 @@ export function ProfilePage({
   onToast,
 }: {
   user: UserProfile;
+  rules: ActiveRestrictions;
   languages: IndianLanguage[];
   onUserUpdated: (user: UserProfile) => void;
   onOpenAuthModal: () => void;
@@ -66,7 +86,7 @@ export function ProfilePage({
         language,
       });
       onUserUpdated(res.user);
-      onToast('Profile & guardrails saved');
+      onToast('Profile saved');
     } catch (err) {
       onToast(err instanceof Error ? err.message : 'Failed to save profile');
     } finally {
@@ -93,249 +113,200 @@ export function ProfilePage({
     }
   };
 
+  const dirty =
+    name !== user.name ||
+    phone !== (user.phone ?? '') ||
+    city !== user.city ||
+    diet !== user.diet ||
+    budget !== String(user.budget) ||
+    language !== (user.language ?? 'en') ||
+    [...allergens].sort().join() !== [...user.allergens].sort().join();
+
   return (
-    <div className="mx-auto max-w-[960px] space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-wrap items-center justify-between gap-4">
+    <div className="mx-auto max-w-[1080px] px-4 pt-7 pb-20 sm:px-6 sm:pt-10">
+      <div className="flex flex-wrap items-end justify-between gap-x-8 gap-y-3">
         <div>
-          <h1 className="text-[26px] font-semibold text-[var(--ink)]">Profile &amp; preferences</h1>
-          <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
-            {user.email} · Enforced in backend code across both menus and Genie MCP tools.
-          </p>
+          <h1 className="display text-[38px] sm:text-[52px]">{user.name}</h1>
+          <p className="mt-2 text-[16px] text-ink-muted">{user.email}</p>
         </div>
-        <div className="flex gap-2">
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onOpenMcpModal}
-            className="h-9 gap-1.5 border-[var(--border-strong)] px-3.5 text-[12.5px] font-semibold"
-          >
-            <Terminal className="h-4 w-4 text-primary" aria-hidden="true" />
-            MCP config
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="sm"
-            onClick={onOpenAuthModal}
-            className="h-9 border-[var(--border-strong)] px-3.5 text-[12.5px] font-semibold"
-          >
-            Switch / Sign in
-          </Button>
+        <div className="flex gap-5 text-[15px]">
+          <button type="button" onClick={onOpenAuthModal} className="text-link">
+            Switch account
+          </button>
+          <button type="button" onClick={onOpenMcpModal} className="text-link">
+            Connect over MCP
+          </button>
         </div>
       </div>
 
-      {/* Main Profile Form */}
-      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 ring-0">
-        <form onSubmit={handleSave} className="space-y-5">
-          <div className="grid gap-4 sm:grid-cols-2">
-            <div>
-              <label htmlFor="p-name" className="mb-1 block text-[12.5px] font-semibold text-[var(--ink)]">Full name</label>
-              <Input
-                id="p-name"
-                type="text"
-                required
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                className="h-10 border-[var(--border-strong)] px-3 text-[13.5px]"
-              />
+      <form onSubmit={handleSave} className="mt-9">
+        <Group
+          title="Food rules"
+          note="Checked by the server on every menu, cart and Genie order. Nothing that breaks them can be ordered."
+        >
+          {sessionRules(rules) && (
+            <div className="mb-6 border-l-[3px] border-amber pl-3 text-[15px] text-amber">
+              {rules.session_diet && (
+                <p>
+                  {DIET_NAME[rules.session_diet]} is also on, from your Genie chat. It ends when you save a different diet here or
+                  start over in Genie.
+                </p>
+              )}
+              {rules.session_allergens.length > 0 && (
+                <p>
+                  Also avoiding {rules.session_allergens.map(allergenName).join(', ')}, from your Genie chat, until you start over
+                  in Genie.
+                </p>
+              )}
             </div>
-            <div>
-              <label htmlFor="p-phone" className="mb-1 block text-[12.5px] font-semibold text-[var(--ink)]">Phone number</label>
-              <Input
-                id="p-phone"
-                type="tel"
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                placeholder="+91 98765 43210"
-                className="h-10 border-[var(--border-strong)] px-3 text-[13.5px]"
-              />
-            </div>
-            <div>
-              <label htmlFor="p-city" className="mb-1 block text-[12.5px] font-semibold text-[var(--ink)]">City</label>
-              <select
-                id="p-city"
-                value={city}
-                onChange={(e) => setCity(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13.5px]"
-              >
-                {ALL_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-              </select>
-            </div>
-            <div>
-              <label htmlFor="p-lang" className="mb-1 block text-[12.5px] font-semibold text-[var(--ink)]">Genie reply language</label>
-              <select
-                id="p-lang"
-                value={language}
-                onChange={(e) => setLanguage(e.target.value)}
-                className="h-10 w-full rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13.5px]"
-              >
-                {languages.map((l) => (
-                  <option key={l.code} value={l.code}>
-                    {l.nativeName} — {l.name}
-                  </option>
-                ))}
-              </select>
-            </div>
-          </div>
-
+          )}
           <fieldset>
-            <legend className="mb-2 text-[12.5px] font-semibold text-[var(--ink)]">Dietary preference</legend>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-4">
-              {(['veg', 'jain', 'eggetarian', 'nonveg'] as Diet[]).map((d) => (
-                <label
-                  key={d}
-                  className={`flex cursor-pointer items-center justify-center rounded-lg border px-3 py-2 text-[12.5px] font-semibold capitalize ${
-                    diet === d
-                      ? 'border-primary bg-primary-soft text-primary'
-                      : 'border-[var(--border-strong)] text-[var(--ink-muted)]'
-                  }`}
-                >
-                  <input type="radio" name="p-diet" checked={diet === d} onChange={() => setDiet(d)} className="visually-hidden" />
-                  {d === 'nonveg' ? 'Non-veg' : d}
+            <legend className={fieldLabel}>I eat</legend>
+            <div className="grid sm:grid-cols-2 sm:gap-x-8">
+              {DIETS.map((d) => (
+                <label key={d.id} className="flex cursor-pointer items-center gap-3 border-b border-border py-2.5 hover:bg-surface-subtle">
+                  <input type="radio" name="p-diet" checked={diet === d.id} onChange={() => setDiet(d.id)} className="h-4 w-4 accent-primary" />
+                  <VegMark type={d.mark} />
+                  <span>
+                    <span className={diet === d.id ? 'font-semibold' : ''}>{DIET_NAME[d.id]}</span>
+                    <span className="block text-[14px] text-ink-subtle">{d.desc}</span>
+                  </span>
                 </label>
               ))}
             </div>
           </fieldset>
 
-          <fieldset>
-            <legend className="mb-2 text-[12.5px] font-semibold text-[var(--ink)]">Allergens to block</legend>
-            <div className="flex flex-wrap gap-2">
-              {ALL_ALLERGENS.map((a) => {
-                const checked = allergens.includes(a);
-                return (
-                  <label
-                    key={a}
-                    className={`inline-flex cursor-pointer items-center gap-1.5 rounded-full border px-3 py-1.5 text-[12px] font-medium capitalize ${
-                      checked
-                        ? 'border-danger bg-danger-soft text-danger'
-                        : 'border-[var(--border-strong)] text-[var(--ink-muted)]'
-                    }`}
-                  >
-                    <input type="checkbox" checked={checked} onChange={() => toggleAllergen(a)} className="visually-hidden" />
-                    {checked && <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />}
-                    {a.replace('_', ' ')}
-                  </label>
-                );
-              })}
+          <fieldset className="mt-7">
+            <legend className={fieldLabel}>Never give me</legend>
+            <div className="flex flex-wrap gap-x-7 gap-y-1">
+              {ALL_ALLERGENS.map((a) => (
+                <label key={a} className="flex min-h-9 cursor-pointer items-center gap-2">
+                  <input
+                    type="checkbox"
+                    checked={allergens.includes(a)}
+                    onChange={() => toggleAllergen(a)}
+                    className="h-4 w-4 accent-danger"
+                  />
+                  <span className={`first-letter:uppercase ${allergens.includes(a) ? 'font-semibold text-danger' : ''}`}>{allergenName(a)}</span>
+                </label>
+              ))}
             </div>
           </fieldset>
 
-          <div>
-            <label htmlFor="p-budget" className="mb-1 block text-[12.5px] font-semibold text-[var(--ink)]">Default budget per order (₹)</label>
-            <Input
-              id="p-budget"
-              type="text"
-              inputMode="numeric"
-              value={budget}
-              onChange={(e) => setBudget(e.target.value.replace(/[^\d]/g, ''))}
-              className="font-mono-num h-10 w-36 border-[var(--border-strong)] px-3 text-[13.5px]"
-            />
+          <div className="mt-6 w-44">
+            <label htmlFor="p-budget" className={fieldLabel}>Usual spend per order</label>
+            <div className="relative">
+              <span className="absolute inset-y-0 left-3 flex items-center text-ink-subtle" aria-hidden="true">₹</span>
+              <input
+                id="p-budget"
+                type="text"
+                inputMode="numeric"
+                value={budget}
+                onChange={(e) => setBudget(e.target.value.replace(/[^\d]/g, ''))}
+                className={`${field} pl-7`}
+              />
+            </div>
           </div>
+        </Group>
 
-          <Button type="submit" size="lg" disabled={saving} className="h-10 px-5 text-[13.5px] font-semibold">
-            {saving ? 'Saving…' : 'Save profile'}
-          </Button>
-        </form>
-      </Card>
+        <Group title="You" note="Your name goes on the order. Genie replies in the language you pick.">
+          <div className="grid gap-x-6 gap-y-4 sm:grid-cols-2">
+            <div>
+              <label htmlFor="p-name" className={fieldLabel}>Full name</label>
+              <input id="p-name" type="text" required autoComplete="name" value={name} onChange={(e) => setName(e.target.value)} className={field} />
+            </div>
+            <div>
+              <label htmlFor="p-phone" className={fieldLabel}>Phone</label>
+              <input id="p-phone" type="tel" autoComplete="tel" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="+91 98765 43210" className={field} />
+            </div>
+            <div>
+              <label htmlFor="p-city" className={fieldLabel}>City</label>
+              <select id="p-city" value={city} onChange={(e) => setCity(e.target.value)} className={field}>
+                {ALL_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+              </select>
+            </div>
+            <div>
+              <label htmlFor="p-lang" className={fieldLabel}>Genie’s language</label>
+              <select id="p-lang" value={language} onChange={(e) => setLanguage(e.target.value)} className={field}>
+                {languages.map((l) => (
+                  <option key={l.code} value={l.code}>
+                    {l.nativeName === l.name ? l.name : `${l.nativeName} (${l.name})`}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
+          <div className="mt-7 flex items-center gap-4">
+            <Button type="submit" disabled={saving || !dirty} className="h-11 px-6 text-[15px] font-semibold">
+              {saving ? 'Saving' : 'Save changes'}
+            </Button>
+            {dirty && !saving && <span className="text-[15px] text-amber">Not saved yet</span>}
+          </div>
+        </Group>
+      </form>
 
-      {/* Saved Addresses */}
-      <Card className="space-y-4 gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 ring-0">
-        <div className="flex items-center gap-2">
-          <MapPin className="h-4.5 w-4.5 text-primary" aria-hidden="true" />
-          <h2 className="text-[16px] font-semibold text-[var(--ink)]">Saved delivery addresses</h2>
-        </div>
-
-        <div className="grid gap-3 sm:grid-cols-2">
+      <Group title="Addresses" note="Orders only ever go to an address saved here. No menu, message or assistant can change it.">
+        <ul className="border-t border-border">
+          {addresses.length === 0 && <li className="border-b border-border py-3 text-ink-muted">{user.address}</li>}
           {addresses.map((addr) => (
-            <div
-              key={addr.id}
-              className={`flex flex-col justify-between rounded-xl border p-4 ${
-                addr.is_default ? 'border-primary bg-primary-soft' : 'border-[var(--border)] bg-[var(--canvas)]'
-              }`}
-            >
-              <div>
-                <div className="flex items-center justify-between gap-2">
-                  <span className="text-[13.5px] font-semibold text-[var(--ink)]">{addr.label}</span>
-                  {addr.is_default && (
-                    <Badge variant="default" className="h-4.5 rounded px-1.5 py-0 text-[10px] font-semibold">
-                      Default
-                    </Badge>
-                  )}
-                </div>
-                <p className="mt-1 text-[12.5px] text-[var(--ink-muted)]">{addr.address}</p>
-                <p className="mt-0.5 text-[11.5px] text-[var(--ink-subtle)]">{addr.city}</p>
-              </div>
-              <div className="mt-3 flex items-center gap-3 text-[12px]">
-                {!addr.is_default && (
-                  <Button
+            <li key={addr.id} className="grid gap-x-4 border-b border-border py-3 sm:grid-cols-[110px_minmax(0,1fr)_auto] sm:items-baseline">
+              <span className="font-semibold">{addr.label}</span>
+              <span className="text-ink-muted">{addr.address}</span>
+              <span className="flex gap-4 text-[15px]">
+                {addr.is_default ? (
+                  <span className="text-veg">Delivering here</span>
+                ) : (
+                  <button
                     type="button"
-                    variant="link"
-                    size="xs"
+                    className="text-link"
                     onClick={async () => {
                       const res = await api.setDefaultAddress(addr.id);
                       setAddresses(res.addresses);
                       onUserUpdated(res.user);
-                      onToast(`Default address switched to ${addr.label}`);
+                      onToast(`Delivering to ${addr.label}`);
                     }}
-                    className="h-auto p-0 text-[12px] font-semibold"
                   >
-                    Set default
-                  </Button>
+                    Deliver here
+                  </button>
                 )}
                 {addresses.length > 1 && (
-                  <Button
+                  <button
                     type="button"
-                    variant="ghost"
-                    size="icon-xs"
+                    className="text-link text-danger"
+                    aria-label={`Delete ${addr.label} address`}
                     onClick={async () => {
                       const res = await api.deleteAddress(addr.id);
                       setAddresses(res.addresses);
                     }}
-                    aria-label={`Delete ${addr.label} address`}
-                    className="ml-auto text-danger hover:bg-danger-soft hover:text-danger"
                   >
-                    <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
-                  </Button>
+                    Delete
+                  </button>
                 )}
-              </div>
-            </div>
+              </span>
+            </li>
           ))}
-        </div>
+        </ul>
 
-        <Separator />
-        <form onSubmit={handleAddAddress} className="grid gap-2.5 sm:grid-cols-[120px_140px_minmax(0,1fr)_auto]">
-          <Input
-            type="text"
-            value={newLabel}
-            onChange={(e) => setNewLabel(e.target.value)}
-            placeholder="Label (Home)"
-            className="h-10 border-[var(--border-strong)] px-3 text-[13px]"
-          />
-          <select
-            value={newCity}
-            onChange={(e) => setNewCity(e.target.value)}
-            className="h-10 rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px]"
-          >
-            {ALL_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
-          </select>
-          <Input
-            type="text"
-            value={newAddr}
-            onChange={(e) => setNewAddr(e.target.value)}
-            placeholder="Full street address"
-            className="h-10 border-[var(--border-strong)] px-3 text-[13px]"
-          />
-          <Button
-            type="submit"
-            size="lg"
-            className="h-10 gap-1 bg-[var(--ink)] px-4 text-[13px] font-semibold text-white hover:bg-[var(--ink)]/90"
-          >
-            <Plus className="h-4 w-4" aria-hidden="true" />
-            Add
+        <form onSubmit={handleAddAddress} className="mt-6 grid gap-3 sm:grid-cols-[110px_140px_minmax(0,1fr)_auto] sm:items-end">
+          <div>
+            <label htmlFor="a-label" className={fieldLabel}>Name</label>
+            <input id="a-label" type="text" value={newLabel} onChange={(e) => setNewLabel(e.target.value)} className={field} />
+          </div>
+          <div>
+            <label htmlFor="a-city" className={fieldLabel}>City</label>
+            <select id="a-city" value={newCity} onChange={(e) => setNewCity(e.target.value)} className={field}>
+              {ALL_CITIES.map((c) => <option key={c} value={c}>{c}</option>)}
+            </select>
+          </div>
+          <div>
+            <label htmlFor="a-street" className={fieldLabel}>Street address</label>
+            <input id="a-street" type="text" autoComplete="street-address" value={newAddr} onChange={(e) => setNewAddr(e.target.value)} className={field} />
+          </div>
+          <Button type="submit" variant="outline" disabled={!newAddr.trim()} className="h-10 border-ink px-4 text-[15px]">
+            Add address
           </Button>
         </form>
-      </Card>
+      </Group>
     </div>
   );
 }

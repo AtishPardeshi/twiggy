@@ -1,37 +1,35 @@
 import React, { useState } from 'react';
-import {
-  AlertTriangle,
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Clock,
-  Flame,
-  MapPin,
-  ShieldCheck,
-  Star,
-  XCircle,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ChevronDown, ChevronRight, Flame } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import type { DishView, OrderPreview, OrderStatus, OrderView, RestaurantView, ToolTraceItem } from '../types';
-import { getFoodImage } from '../foodImages';
+import {
+  allergenName,
+  BillItems,
+  BillLines,
+  blockedCause,
+  DIET_NAME,
+  isActiveOrder,
+  Rating,
+  STATUS_TEXT,
+  VegMark,
+} from './Primitives';
 
 const STATUS_STEPS: OrderStatus[] = ['PLACED', 'ACCEPTED', 'PREPARING', 'OUT_FOR_DELIVERY', 'DELIVERED'];
 
 export function FormattedText({ text }: { text: string }) {
   const blocks = text.split(/\n\n+/);
   return (
-    <div className="space-y-2 text-[14px] leading-[1.55] text-[var(--ink)]">
+    <div className="space-y-2 break-words text-[15.5px] leading-[1.5] text-ink">
       {blocks.map((block, bIdx) => {
         const lines = block.split('\n');
+        const table = parseTable(lines);
+        if (table) return <ReplyTable key={bIdx} {...table} />;
         const isBulletList = lines.every((l) => l.trim().startsWith('•') || l.trim().startsWith('- '));
         if (isBulletList) {
           return (
             <ul key={bIdx} className="space-y-1.5">
               {lines.map((line, lIdx) => (
-                <li key={lIdx} className="flex items-start gap-2.5 text-[13.5px]">
+                <li key={lIdx} className="flex items-start gap-2.5">
                   <span className="mt-2 h-1 w-1 shrink-0 rounded-full bg-[var(--ink-subtle)]" aria-hidden="true" />
                   <span>{renderInline(line.replace(/^\s*(?:•|-)\s*/, ''))}</span>
                 </li>
@@ -46,6 +44,51 @@ export function FormattedText({ text }: { text: string }) {
         );
       })}
     </div>
+  );
+}
+
+/** Live models sometimes answer with a Markdown table, occasionally with a sentence straight before or after it. */
+function parseTable(lines: string[]) {
+  const isRow = (l: string) => /^\s*\|.*\|\s*$/.test(l);
+  const start = lines.findIndex(isRow);
+  if (start < 0 || !/^\s*\|[\s:|-]+\|\s*$/.test(lines[start + 1] ?? '')) return null;
+  let end = start + 2;
+  while (end < lines.length && isRow(lines[end])) end++;
+  const cells = (l: string) => l.trim().slice(1, -1).split('|').map((c) => c.trim());
+  return {
+    before: lines.slice(0, start).join('\n'),
+    head: cells(lines[start]),
+    rows: lines.slice(start + 2, end).map(cells),
+    after: lines.slice(end).join('\n'),
+  };
+}
+
+function ReplyTable({ before, head, rows, after }: NonNullable<ReturnType<typeof parseTable>>) {
+  return (
+    <>
+      {before && <p className="whitespace-pre-line">{renderInline(before)}</p>}
+      <div className="soft-scroll overflow-x-auto">
+        <table className="w-full border-t border-ink text-left text-[15px]">
+          <thead className="text-[14px] text-ink-subtle">
+            <tr>
+              {head.map((h, i) => (
+                <th key={i} className="py-1.5 pr-4 font-normal">{renderInline(h)}</th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((row, r) => (
+              <tr key={r} className="border-t border-border">
+                {row.map((c, i) => (
+                  <td key={i} className="py-1.5 pr-4">{renderInline(c)}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {after && <p className="whitespace-pre-line">{renderInline(after)}</p>}
+    </>
   );
 }
 
@@ -74,7 +117,7 @@ function renderInline(line: string): React.ReactNode[] {
       );
     } else if (token.startsWith('`') && token.endsWith('`')) {
       parts.push(
-        <code key={key++} className="font-mono-num rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[12px] text-[var(--ink)]">
+        <code key={key++} className="rounded-sm bg-surface-subtle px-1 py-0.5 text-[12.5px] text-ink">
           {token.slice(1, -1)}
         </code>,
       );
@@ -93,176 +136,137 @@ export function ToolTracePanel({ traces }: { traces: ToolTraceItem[] }) {
 
   const blockedCount = traces.filter((t) => !t.ok).length;
   const totalMs = traces.reduce((s, t) => s + t.duration_ms, 0);
+  const Chevron = expanded ? ChevronDown : ChevronRight;
 
   return (
     <div className="mb-2">
-      <Button
+      <button
         type="button"
-        variant="ghost"
-        size="xs"
         onClick={() => setExpanded((v) => !v)}
         aria-expanded={expanded}
-        className="h-7 gap-1.5 px-1.5 text-[11.5px] font-medium text-[var(--ink-subtle)] hover:bg-[var(--surface-hover)] hover:text-[var(--ink-muted)]"
+        className="-ml-0.5 inline-flex min-h-7 items-center gap-1 text-[13px] text-ink-subtle hover:text-ink"
       >
-        {expanded ? (
-          <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
-        ) : (
-          <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
-        )}
-        <span>{traces.length} tool step{traces.length > 1 ? 's' : ''}</span>
-        <span className="font-mono-num text-[11px]">{totalMs}ms</span>
-        {blockedCount > 0 && (
-          <Badge variant="danger" className="h-4.5 rounded-md px-1.5 py-0 text-[10.5px] font-medium">
-            {blockedCount} blocked
-          </Badge>
-        )}
-      </Button>
+        <Chevron className="h-3.5 w-3.5" aria-hidden="true" />
+        <span>
+          {traces.length} {traces.length === 1 ? 'check' : 'checks'} in {totalMs} ms
+        </span>
+        {blockedCount > 0 && <span className="font-medium text-danger">, {blockedCount} blocked</span>}
+      </button>
 
       {expanded && (
-        <ul className="mt-1.5 divide-y divide-[var(--border)] overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)]">
+        <ol className="mt-1 mb-3 border-l border-border-strong pl-4">
           {traces.map((t) => (
-            <li key={t.id} className="px-3 py-2 text-[11.5px]">
-              <div className="flex items-center justify-between gap-2">
-                <div className="flex min-w-0 items-center gap-2">
-                  {t.ok ? (
-                    <CheckCircle2 className="h-3.5 w-3.5 shrink-0 text-veg" aria-hidden="true" />
-                  ) : (
-                    <XCircle className="h-3.5 w-3.5 shrink-0 text-danger" aria-hidden="true" />
-                  )}
-                  <code className="font-mono-num text-[11.5px] font-medium text-[var(--ink)]">{t.tool}</code>
-                  {t.blocked_code && (
-                    <Badge variant="danger" className="font-mono-num h-4 rounded px-1.5 py-0 text-[10px] font-medium">
-                      {t.blocked_code}
-                    </Badge>
-                  )}
-                </div>
-                <span className="font-mono-num shrink-0 text-[10.5px] text-[var(--ink-subtle)]">{t.duration_ms}ms</span>
-              </div>
-              <p className="mt-1 pl-[22px] text-[11px] text-[var(--ink-muted)]">{t.summary}</p>
+            <li key={t.id} className="grid grid-cols-[minmax(0,1fr)_auto] gap-x-3 py-1.5 text-[13px]">
+              <span className="min-w-0 break-words">
+                <code className={`text-[12px] font-medium ${t.ok ? 'text-ink' : 'text-danger'}`}>{t.tool}</code>
+                {t.blocked_code && <code className="ml-2 text-[11.5px] text-danger">{t.blocked_code}</code>}
+              </span>
+              <span className="text-ink-subtle">{t.duration_ms} ms</span>
+              <span className="col-span-2 break-words text-ink-muted">{t.summary}</span>
             </li>
           ))}
-        </ul>
+        </ol>
       )}
     </div>
   );
 }
 
 export function SpiceLabel({ level }: { level: number }) {
-  if (level <= 0) {
-    return <span className="text-[11px] text-[var(--ink-subtle)]">Mild</span>;
-  }
-  const label = level >= 4 ? 'Hot' : level === 3 ? 'Medium' : 'Light';
+  if (level <= 0) return <span>Not spicy</span>;
+  const label = level >= 4 ? 'Hot' : level === 3 ? 'Medium' : 'Mild';
   return (
-    <span className="inline-flex items-center gap-0.5 text-[11px] text-[var(--ink-muted)]" title={`Spice ${level}/5`}>
+    <span className="inline-flex items-center gap-1" title={`Spice ${level} of 5`}>
       <Flame className="h-3 w-3 text-primary" aria-hidden="true" />
-      <span>{label}</span>
+      {label}
     </span>
   );
 }
 
-export function DishMiniCard({
-  dish,
-  onAdd,
-}: {
-  dish: DishView;
-  onAdd?: (dish: DishView) => void;
-}) {
-  const img = getFoodImage(undefined, dish.name);
+/** One orderable dish on one line. Used where dishes come from several kitchens (home, chat). */
+export function DishRow({ dish, onAdd }: { dish: DishView; onAdd?: (dish: DishView) => void }) {
+  const closed = dish.restaurant_is_open === false;
   return (
-    <Card size="sm" className="flex-row gap-3 border border-[var(--border)] bg-[var(--surface)] p-2.5 ring-0 transition-colors hover:border-[var(--border-strong)]">
-      <img
-        src={img}
-        alt={dish.name}
-        className="h-[72px] w-[72px] shrink-0 rounded-lg bg-[var(--surface-subtle)] object-cover"
-        loading="lazy"
-      />
-      <div className="flex min-w-0 flex-1 flex-col justify-between">
-        <div>
-          <div className="flex items-start justify-between gap-2">
-            <div className="flex min-w-0 items-center gap-1.5">
-              <span className={`veg-dot ${dish.veg_type}`} title={dish.veg_type} />
-              <span className="truncate text-[13px] font-medium text-[var(--ink)]">{dish.name}</span>
-            </div>
-          </div>
-          <p className="mt-0.5 truncate text-[11.5px] text-[var(--ink-subtle)]">
-            {dish.restaurant_name ?? 'Kitchen'} · {dish.eta_minutes} min
-          </p>
-        </div>
-
-        <div className="mt-1.5 flex items-center justify-between gap-2">
-          <div className="flex items-center gap-2">
-            <span className="font-mono-num text-[12.5px] font-semibold text-[var(--ink)]">₹{dish.price}</span>
-            <SpiceLabel level={dish.spice_level} />
-          </div>
-          {onAdd && (
-            <Button
-              type="button"
-              variant="outline"
-              size="xs"
-              onClick={() => onAdd(dish)}
-              disabled={!dish.safe_for_user || dish.restaurant_is_open === false}
-              className="h-7 border-[var(--border-strong)] px-3 text-[11.5px] font-semibold text-veg hover:border-veg hover:bg-veg-soft hover:text-veg"
-            >
-              {!dish.safe_for_user ? 'Blocked' : dish.restaurant_is_open === false ? 'Closed' : 'Add'}
-            </Button>
-          )}
-        </div>
+    <li className="flex items-center gap-3 border-b border-border py-2.5 last:border-b-0">
+      <VegMark type={dish.veg_type} />
+      <div className="min-w-0 flex-1">
+        <p className="truncate text-[15px] font-medium">{dish.name}</p>
+        <p className="truncate text-[13px] text-ink-subtle">
+          {dish.safe_for_user
+            ? [dish.restaurant_name, `${dish.eta_minutes} min`].filter(Boolean).join(', ')
+            : blockedCause(dish)}
+        </p>
       </div>
-    </Card>
+      <span className="text-[15px] font-medium">₹{dish.price}</span>
+      {onAdd && (
+        <Button
+          type="button"
+          variant="outline"
+          size="sm"
+          onClick={() => onAdd(dish)}
+          disabled={!dish.safe_for_user || closed}
+          aria-label={`Add ${dish.name}`}
+          className="h-8 min-w-14 border-border-strong text-[14px]"
+        >
+          {!dish.safe_for_user ? 'Blocked' : closed ? 'Closed' : 'Add'}
+        </Button>
+      )}
+    </li>
   );
 }
 
-export function RestaurantMiniCard({
-  restaurant,
-  onInspect,
+/**
+ * A line in the restaurant directory. The catalogue has no photo per restaurant,
+ * so the row leads with what actually differs: name, time, price, and how much of the menu you can eat.
+ */
+export function RestaurantRow({
+  restaurant: r,
+  onOpen,
+  compact = false,
 }: {
   restaurant: RestaurantView;
-  onInspect: (restaurantId: string) => void;
+  onOpen: (restaurantId: string) => void;
+  compact?: boolean;
 }) {
-  const img = getFoodImage(restaurant.cuisine, restaurant.name);
+  const fits = r.safe_dish_count > 0 ? `${r.safe_dish_count} for you` : 'None for you';
   return (
-    <button
-      type="button"
-      onClick={() => onInspect(restaurant.id)}
-      className="group flex flex-col overflow-hidden rounded-xl border border-[var(--border)] bg-[var(--surface)] text-left transition-[border-color,box-shadow] hover:border-[var(--border-strong)] hover:shadow-sm"
-    >
-      <div className="relative aspect-[16/10] w-full overflow-hidden bg-[var(--surface-subtle)]">
-        <img
-          src={img}
-          alt={restaurant.name}
-          className="h-full w-full object-cover transition-transform duration-300 group-hover:scale-[1.03]"
-          loading="lazy"
-        />
-        {restaurant.is_open && restaurant.offer_label && (
-          <span className="absolute bottom-2 left-2 rounded-md bg-black/75 px-2 py-0.5 text-[10.5px] font-semibold text-white backdrop-blur-xs">
-            {restaurant.offer_label}
+    <li className="border-b border-border">
+      <button
+        type="button"
+        onClick={() => onOpen(r.id)}
+        className={`group grid w-full items-baseline gap-x-4 gap-y-0.5 py-3 text-left transition-colors hover:bg-surface-subtle ${
+          compact
+            ? 'grid-cols-[minmax(0,1fr)_auto]'
+            : 'grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,1fr)_56px_72px_88px_104px] md:px-2'
+        } ${r.is_open ? '' : 'text-ink-subtle'}`}
+      >
+        <span className="min-w-0">
+          <span className="block truncate text-[17px] leading-snug font-semibold group-hover:text-primary">{r.name}</span>
+          <span className="block truncate text-[14px] text-ink-muted">
+            {r.cuisine}
+            {!r.is_open && <span className="text-danger"> · Closed, hours {r.open_hours}</span>}
+            {r.is_open && r.offer_label && !compact && <span className="text-primary"> · {r.offer_label}</span>}
           </span>
-        )}
-        {!restaurant.is_open && (
-          <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-xs font-medium text-white">
-            Currently closed
-          </div>
-        )}
-      </div>
-      <div className="flex flex-1 flex-col justify-between p-3">
-        <div>
-          <div className="flex items-start justify-between gap-2">
-            <span className="truncate text-[14px] font-semibold text-[var(--ink)]">{restaurant.name}</span>
-            <Badge className="font-mono-num shrink-0 gap-0.5 rounded-md border-transparent bg-veg px-1.5 py-0.5 text-[10.5px] font-semibold text-white">
-              {restaurant.rating.toFixed(1)}
-              <Star className="h-2.5 w-2.5 fill-white text-white" aria-hidden="true" />
-            </Badge>
-          </div>
-          <p className="mt-0.5 truncate text-[12px] text-[var(--ink-muted)]">{restaurant.cuisine}</p>
-        </div>
-        <div className="mt-2 flex items-center justify-between gap-2 border-t border-[var(--border)] pt-2 text-[11.5px] text-[var(--ink-muted)]">
-          <span className="font-mono-num">{restaurant.eta_minutes} min</span>
-          <span className="font-mono-num">
-            {restaurant.price_for_two ? `₹${restaurant.price_for_two} for two` : `${restaurant.safe_dish_count} safe`}
+        </span>
+        {compact ? (
+          <span className="text-right text-[14px] text-ink-muted">
+            <span className="block text-[15px] font-medium text-ink">{r.eta_minutes} min</span>
+            <Rating value={r.rating} />
           </span>
-        </div>
-      </div>
-    </button>
+        ) : (
+          <>
+            <span className="text-right text-[15px]">
+              <Rating value={r.rating} />
+            </span>
+            <span className="hidden text-right text-[15px] md:block">{r.eta_minutes} min</span>
+            <span className="hidden text-right text-[15px] md:block">{r.price_for_two ? `₹${r.price_for_two}` : ''}</span>
+            <span className={`hidden text-right text-[15px] md:block ${r.safe_dish_count ? '' : 'text-ink-subtle'}`}>{fits}</span>
+            <span className="col-span-2 text-[14px] text-ink-muted md:hidden">
+              {r.eta_minutes} min{r.price_for_two ? ` · ₹${r.price_for_two} for two` : ''} · {fits}
+            </span>
+          </>
+        )}
+      </button>
+    </li>
   );
 }
 
@@ -277,210 +281,108 @@ export function OrderPreviewCard({
   onCancel: () => void;
   busy?: boolean;
 }) {
+  const allergens = preview.guardrail_summary.allergens_checked.map(allergenName);
   return (
-    <Card className="mt-3 gap-0 border border-[var(--border-strong)] bg-[var(--surface)] py-0 ring-0">
-      <div className="flex items-center justify-between gap-3 border-b border-[var(--border)] px-4 py-3">
-        <div className="min-w-0">
-          <p className="truncate text-[14px] font-semibold text-[var(--ink)]">{preview.restaurant_name}</p>
-          <p className="mt-0.5 flex items-center gap-1.5 text-[11.5px] text-[var(--ink-muted)]">
-            <Clock className="h-3.5 w-3.5" aria-hidden="true" />
-            <span>Delivery in ~{preview.eta_minutes} min</span>
-          </p>
-        </div>
-        <span className="font-mono-num shrink-0 text-[11px] text-[var(--ink-subtle)]">
-          #{preview.confirmation_id.slice(-6).toUpperCase()}
-        </span>
+    <div className="ticket mt-4 max-w-[460px]">
+      <p className="display text-[24px]">{preview.restaurant_name}</p>
+      <p className="mt-1 text-[14px] text-ink-muted">
+        About {preview.eta_minutes} min to {preview.delivery_address}
+      </p>
+
+      <div className="mt-4 border-t border-ink pt-4">
+        <BillItems items={preview.items} />
+      </div>
+      <div className="mt-5">
+        <BillLines pricing={preview.pricing} />
       </div>
 
-      <div className="px-4 py-3">
-        <ul className="space-y-2 text-[13px]">
-          {preview.items.map((item) => (
-            <li key={item.dish_id} className="flex items-center justify-between gap-2">
-              <span className="flex min-w-0 items-center gap-2">
-                <span className={`veg-dot ${item.veg_type}`} />
-                <span className="truncate text-[var(--ink)]">
-                  {item.quantity} × {item.name}
-                </span>
-              </span>
-              <span className="font-mono-num shrink-0 font-medium text-[var(--ink)]">₹{item.line_total}</span>
-            </li>
-          ))}
-        </ul>
+      <p className="mt-3 text-[13.5px] text-veg">
+        Checked: {DIET_NAME[preview.guardrail_summary.diet_checked].toLowerCase()}
+        {allergens.length > 0 ? `, no ${allergens.join(', ')}` : ', no allergens set'}
+      </p>
 
-        <div className="mt-3 space-y-1.5 border-t border-dashed border-[var(--border-strong)] pt-3 text-[12px] text-[var(--ink-muted)]">
-          <div className="flex justify-between">
-            <span>Item total</span>
-            <span className="font-mono-num">₹{preview.pricing.subtotal}</span>
-          </div>
-          <div className="flex justify-between">
-            <span>Delivery fee</span>
-            <span className="font-mono-num">
-              {preview.pricing.delivery_fee === 0 ? 'Free' : `₹${preview.pricing.delivery_fee}`}
-            </span>
-          </div>
-          <div className="flex justify-between">
-            <span>Taxes &amp; charges</span>
-            <span className="font-mono-num">₹{preview.pricing.platform_fee + preview.pricing.gst}</span>
-          </div>
-          <Separator className="my-2" />
-          <div className="flex justify-between text-[13.5px] font-semibold text-[var(--ink)]">
-            <span>To pay</span>
-            <span className="font-mono-num">₹{preview.pricing.total}</span>
-          </div>
-        </div>
+      {preview.requires_high_value_reconfirm && (
+        <p role="note" className="mt-2 text-[13.5px] text-amber">
+          Orders above ₹{preview.high_value_threshold} need a second yes before they are placed.
+        </p>
+      )}
 
-        <div className="mt-3 flex items-start gap-2 rounded-lg bg-[var(--canvas)] px-3 py-2 text-[11.5px] text-[var(--ink-muted)]">
-          <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-[var(--ink-subtle)]" aria-hidden="true" />
-          <span className="leading-snug">{preview.delivery_address}</span>
-        </div>
-
-        <div className="mt-2.5 flex flex-wrap items-center gap-2">
-          <Badge variant="veg" className="font-normal">
-            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-            Matches {preview.guardrail_summary.diet_checked} diet
-          </Badge>
-          <Badge variant="veg" className="font-normal">
-            <ShieldCheck className="h-3 w-3" aria-hidden="true" />
-            {preview.guardrail_summary.allergens_checked.length > 0
-              ? `No ${preview.guardrail_summary.allergens_checked.join(', ')}`
-              : 'Allergens checked'}
-          </Badge>
-        </div>
-
-        {preview.requires_high_value_reconfirm && (
-          <Badge
-            variant="amber"
-            className="mt-2.5 h-auto w-full justify-start gap-2 whitespace-normal rounded-lg px-3 py-2 text-[11.5px] font-normal"
-          >
-            <AlertTriangle className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-            <span>Orders above ₹{preview.high_value_threshold} require a second confirmation before payment.</span>
-          </Badge>
-        )}
-
-        <div className="mt-3.5 flex items-center gap-2">
-          <Button
-            type="button"
-            size="lg"
-            disabled={busy}
-            onClick={onConfirm}
-            className="h-10 flex-1 text-[13px] font-semibold"
-          >
-            {preview.requires_high_value_reconfirm
-              ? 'Continue to second confirmation'
-              : `Place order · ₹${preview.pricing.total}`}
-          </Button>
-          <Button
-            type="button"
-            variant="outline"
-            size="lg"
-            disabled={busy}
-            onClick={onCancel}
-            className="h-10 border-[var(--border-strong)] px-3.5 text-[13px] font-medium text-[var(--ink-muted)]"
-          >
-            Cancel
-          </Button>
-        </div>
+      <div className="mt-4 flex gap-2">
+        <Button type="button" disabled={busy} onClick={onConfirm} className="h-11 flex-1 text-[15px] font-semibold">
+          {preview.requires_high_value_reconfirm ? 'Continue' : `Place order, ₹${preview.pricing.total}`}
+        </Button>
+        <Button
+          type="button"
+          variant="ghost"
+          disabled={busy}
+          onClick={onCancel}
+          className="h-11 px-4 text-[15px] hover:bg-surface-hover"
+        >
+          Cancel
+        </Button>
       </div>
-    </Card>
+    </div>
   );
 }
 
-export function OrderLiveCard({
-  order,
-  onCancel,
-}: {
-  order: OrderView;
-  onCancel?: (orderId: string) => void;
-}) {
-  const isCancelled = order.status === 'CANCELLED';
-  const isDelivered = order.status === 'DELIVERED';
-  const currentIdx = STATUS_STEPS.indexOf(order.status);
-
-  const statusText: Record<OrderStatus, string> = {
-    PLACED: 'Order placed',
-    ACCEPTED: 'Accepted by kitchen',
-    PREPARING: 'Preparing your food',
-    OUT_FOR_DELIVERY: 'On the way',
-    DELIVERED: 'Delivered',
-    CANCELLED: 'Cancelled',
-  };
-
+/** Five steps, one bar. Labels are left to the text beside it. */
+export function OrderProgress({ status }: { status: OrderStatus }) {
+  const current = STATUS_STEPS.indexOf(status);
   return (
-    <Card className="mt-3 gap-0 border border-[var(--border)] bg-[var(--surface)] p-4 ring-0">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <div className="flex items-center gap-2">
-            {!isCancelled && !isDelivered && (
-              <span className="live-dot h-2 w-2 rounded-full bg-primary" aria-hidden="true" />
-            )}
-            <span
-              className={`text-[12px] font-semibold ${
-                isCancelled ? 'text-danger' : isDelivered ? 'text-veg' : 'text-[var(--ink)]'
-              }`}
-            >
-              {statusText[order.status]}
-            </span>
-          </div>
-          <p className="mt-0.5 truncate text-[14px] font-semibold text-[var(--ink)]">{order.restaurant_name}</p>
-          <p className="font-mono-num mt-0.5 text-[11px] text-[var(--ink-subtle)]">{order.id}</p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p className="font-mono-num text-[14px] font-semibold text-[var(--ink)]">₹{order.pricing.total}</p>
-          {!isCancelled && !isDelivered && (
-            <p className="font-mono-num mt-0.5 text-[11.5px] font-medium text-primary">
-              {order.remaining_eta_minutes} min away
-            </p>
-          )}
-        </div>
-      </div>
+    <div
+      role="img"
+      aria-label={`Step ${current + 1} of ${STATUS_STEPS.length}: ${STATUS_TEXT[status]}`}
+      className="flex gap-[3px]"
+    >
+      {STATUS_STEPS.map((step, idx) => (
+        <span
+          key={step}
+          className={`h-[5px] flex-1 ${
+            idx > current ? 'bg-border' : status === 'DELIVERED' ? 'bg-veg' : 'bg-primary'
+          } ${idx === current && isActiveOrder(status) ? 'live-dot' : ''}`}
+        />
+      ))}
+    </div>
+  );
+}
 
-      {!isCancelled && (
-        <div className="mt-4 flex items-center gap-1">
-          {STATUS_STEPS.map((step, idx) => {
-            const done = idx <= currentIdx;
-            return (
-              <div key={step} className="flex flex-1 flex-col gap-1.5">
-                <div
-                  className={`h-1 w-full rounded-full ${
-                    done ? (isDelivered ? 'bg-veg' : 'bg-primary') : 'bg-[var(--border)]'
-                  }`}
-                />
-                <span
-                  className={`text-[10px] leading-tight ${
-                    idx === currentIdx ? 'font-semibold text-[var(--ink)]' : 'text-[var(--ink-subtle)]'
-                  }`}
-                >
-                  {step === 'OUT_FOR_DELIVERY'
-                    ? 'On way'
-                    : step === 'PREPARING'
-                      ? 'Cooking'
-                      : step === 'ACCEPTED'
-                        ? 'Accepted'
-                        : step === 'PLACED'
-                          ? 'Placed'
-                          : 'Delivered'}
-                </span>
-              </div>
-            );
-          })}
+export function OrderLiveCard({ order, onCancel }: { order: OrderView; onCancel?: (orderId: string) => void }) {
+  const active = isActiveOrder(order.status);
+  return (
+    <div className="border-t border-ink pt-3">
+      <div className="flex items-baseline justify-between gap-3">
+        <p className="min-w-0 truncate text-[16px] font-semibold">{order.restaurant_name}</p>
+        <p className="shrink-0 text-[15px] font-medium">₹{order.pricing.total}</p>
+      </div>
+      <p className="mt-0.5 text-[14px]">
+        <span
+          className={`font-medium ${
+            order.status === 'CANCELLED' ? 'text-danger' : active ? 'text-primary' : 'text-veg'
+          }`}
+        >
+          {STATUS_TEXT[order.status]}
+        </span>
+        {active && <span className="text-ink-muted">, about {order.remaining_eta_minutes} min left</span>}
+      </p>
+      {active && (
+        <div className="mt-3">
+          <OrderProgress status={order.status} />
         </div>
       )}
-
-      <Separator className="mt-3 mb-2.5" />
-      <div className="flex items-center justify-between gap-2 text-[11.5px] text-[var(--ink-muted)]">
-        <span className="truncate">{order.events[order.events.length - 1]?.note ?? 'Updating status'}</span>
+      <div className="mt-2 flex items-baseline justify-between gap-3 text-[13px] text-ink-subtle">
+        <span className="min-w-0 truncate">
+          {active ? (order.events[order.events.length - 1]?.note ?? '') : order.items.map((i) => i.name).join(', ')}
+        </span>
         {order.can_cancel && onCancel && (
-          <Button
+          <button
             type="button"
-            variant="link"
-            size="xs"
             onClick={() => onCancel(order.id)}
-            className="h-auto shrink-0 p-0 text-[11.5px] font-medium text-danger hover:text-danger"
+            className="min-h-8 shrink-0 font-medium text-danger underline-offset-3 hover:underline"
           >
             Cancel order
-          </Button>
+          </button>
         )}
       </div>
-    </Card>
+    </div>
   );
 }

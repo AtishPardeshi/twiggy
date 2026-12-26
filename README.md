@@ -188,8 +188,8 @@ Tested adversarial cases:
 
 ## Application Routes & Dual Ordering Experience
 
-- `/` — **Home**: Hero (`"Good food. Great mood. Delivered."`), Genie search bar, 8 food categories, DB-backed discovery sections (`Popular near you`, `Top-rated restaurants`, `Quick delivery`, `Budget-friendly meals`, `Recommended for you`).
-- `/explore` — **Explore Restaurants**: Search, cuisine pills, veg/Jain/rating/ETA/open toggles, sorting (`relevance`, `rating`, `delivery_time`, `price_asc`, `price_desc`).
+- `/` — **Home**: A time-of-day question with the Genie box, your active food rules, live order strip, cuisines, and DB-backed lists (popular, highest rated, dishes that fit your rules, soonest, cheapest for two).
+- `/explore` — **Restaurants**: A directory table (rating, arrival, price for two, dishes you can eat) with a filter rail: search, cuisine, open now, under 30 min, rating, veg, Jain, and sorting.
 - `/restaurant/:id` — **Restaurant & Menu**: Cover image, rating & reviews, open hours, sanitized listing text, menu filters, live cart steppers, disabled blocked dishes with exact reason.
 - `/offers` — **Offers**: Server-backed promo codes (`TWIGGY50`, `FLAT100`, `FREEDEL`, `PARTY15`) with copy & one-click apply.
 - `/checkout` — **Checkout**: Saved delivery address selector, coupon application, complete bill breakdown, **Simulated Demo Payment** (UPI / Card / COD — clearly labeled simulated), two-step confirmation & >₹2,000 double confirm.

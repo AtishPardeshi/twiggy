@@ -1,18 +1,27 @@
 import React, { useEffect, useState } from 'react';
-import { ArrowLeft, Clock, MapPin, Minus, Plus, ShieldCheck, Star, Users } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ArrowLeft, Users } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
-import { getFoodImage } from '../foodImages';
-import type { CartView, DishView, RestaurantView } from '../types';
+import { getCuisinePhoto } from '../foodImages';
+import type { ActiveRestrictions, CartView, DishView, RestaurantView } from '../types';
 import { SpiceLabel } from '../components/Cards';
+import {
+  allergenName,
+  BillItems,
+  BillLines,
+  blockedCause,
+  ErrorNote,
+  Rating,
+  rulesKey,
+  sessionRules,
+  Stepper,
+  VegMark,
+} from '../components/Primitives';
 
 export function RestaurantPage({
   restaurantId,
+  rules,
   cart,
   onBack,
   onAddDish,
@@ -21,6 +30,7 @@ export function RestaurantPage({
   onStartGroupOrder,
 }: {
   restaurantId: string;
+  rules: ActiveRestrictions;
   cart: CartView | null;
   onBack: () => void;
   onAddDish: (dish: DishView) => void;
@@ -37,7 +47,7 @@ export function RestaurantPage({
     safe_dishes: number;
     blocked_dishes: number;
   } | null>(null);
-  const [filter, setFilter] = useState<'all' | 'safe' | 'veg' | 'jain'>('all');
+  const [filter, setFilter] = useState<'all' | 'veg' | 'jain'>('all');
   const [search, setSearch] = useState('');
   const [swapsByDish, setSwapsByDish] = useState<Record<string, DishView[]>>({});
   const [loadingSwapId, setLoadingSwapId] = useState<string | null>(null);
@@ -68,18 +78,18 @@ export function RestaurantPage({
   useEffect(() => {
     void load();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [restaurantId]);
+  }, [restaurantId, rulesKey(rules)]);
 
   const getCartQty = (dishId: string) =>
     cart?.items.find((i) => i.dish_id === dishId)?.quantity ?? 0;
 
   if (loading) {
     return (
-      <div className="mx-auto max-w-[1040px] space-y-5 px-4 py-6 sm:px-6">
-        <Skeleton className="h-52 w-full rounded-2xl bg-[var(--surface-subtle)]" />
-        <div className="space-y-3">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-24 w-full rounded-xl bg-[var(--surface-subtle)]" />
+      <div className="mx-auto max-w-[1280px] px-4 pt-10 sm:px-6" aria-hidden="true">
+        <Skeleton className="h-14 w-80 max-w-full bg-surface-subtle" />
+        <div className="mt-12 max-w-[800px] space-y-5">
+          {[1, 2, 3, 4, 5, 6].map((i) => (
+            <Skeleton key={i} className="h-12 w-full bg-surface-subtle" />
           ))}
         </div>
       </div>
@@ -88,309 +98,274 @@ export function RestaurantPage({
 
   if (error || !data) {
     return (
-      <div className="mx-auto max-w-[1040px] px-4 py-12 text-center">
-        <p className="text-[15px] font-semibold text-danger">{error || 'Restaurant not found.'}</p>
-        <Button type="button" variant="outline" size="sm" onClick={onBack} className="mt-4 h-9 border-[var(--border-strong)] px-4 text-[13px] font-medium">
-          Go back
-        </Button>
+      <div className="mx-auto max-w-[1280px] space-y-5 px-4 py-12 sm:px-6">
+        <ErrorNote onRetry={load}>{error || 'We could not find this restaurant.'}</ErrorNote>
+        <button type="button" onClick={onBack} className="text-link">
+          Back to all restaurants
+        </button>
       </div>
     );
   }
 
   const { restaurant, dishes, safe_dishes, blocked_dishes } = data;
-  const visibleDishes = dishes.filter((d) => {
-    if (filter === 'safe' && !d.safe_for_user) return false;
+  const q = search.trim().toLowerCase();
+  const visible = dishes.filter((d) => {
     if (filter === 'veg' && d.veg_type !== 'veg') return false;
     if (filter === 'jain' && !(d.jain_friendly && d.veg_type === 'veg')) return false;
-    if (search.trim() && !d.name.toLowerCase().includes(search.trim().toLowerCase())) return false;
-    return true;
+    return !q || d.name.toLowerCase().includes(q);
   });
+  const fits = visible.filter((d) => d.safe_for_user);
+  const leftOut = visible.filter((d) => !d.safe_for_user);
+  const photo = getCuisinePhoto(restaurant.cuisine);
+  const cartHere = cart && cart.item_count > 0 ? cart : null;
+
+  const facts: Array<[string, React.ReactNode]> = [
+    ['Rating', <><Rating value={restaurant.rating} /> <span className="text-ink-subtle">({restaurant.review_count ?? 0})</span></>],
+    ['Arrives in', `${restaurant.eta_minutes} min`],
+    ['Distance', `${restaurant.distance_km} km`],
+    ['Delivery', restaurant.delivery_fee === 0 ? 'Free' : `₹${restaurant.delivery_fee ?? 25}`],
+    ...(restaurant.price_for_two ? ([['For two', `₹${restaurant.price_for_two}`]] as Array<[string, string]>) : []),
+    ['Hours', restaurant.open_hours.replace('-', ' to ')],
+  ];
 
   return (
-    <div className="mx-auto max-w-[1040px] space-y-6 px-4 py-6 pb-28 sm:px-6">
-      <Button
-        type="button"
-        variant="ghost"
-        size="sm"
-        onClick={onBack}
-        className="-ml-2 h-8 gap-1.5 px-2 text-[13px] font-medium text-[var(--ink-muted)]"
-      >
-        <ArrowLeft className="h-4 w-4" aria-hidden="true" />
-        Back
-      </Button>
-
-      {/* Cover & Details */}
-      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-        <div className="relative h-52 w-full bg-[var(--surface-subtle)] sm:h-64">
-          <img
-            src={getFoodImage(restaurant.cuisine, restaurant.name)}
-            alt={restaurant.name}
-            className="h-full w-full object-cover"
-          />
-          {!restaurant.is_open && (
-            <div className="absolute inset-0 flex items-center justify-center bg-black/60 text-sm font-semibold text-white">
-              Closed — cannot accept orders right now
-            </div>
-          )}
-        </div>
-
-        <div className="p-5 sm:p-6">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-[24px] font-semibold text-[var(--ink)] sm:text-[28px]">{restaurant.name}</h1>
-                <Badge
-                  variant={restaurant.is_open ? 'veg' : 'danger'}
-                  className="rounded-md px-2 py-0.5 text-[11px] font-semibold"
-                >
-                  {restaurant.is_open ? 'Open' : 'Closed'}
-                </Badge>
-              </div>
-              <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
-                {restaurant.cuisine} · {restaurant.city} · Hours {restaurant.open_hours}
-              </p>
-              <p className="mt-2 max-w-2xl text-[13.5px] leading-relaxed text-[var(--ink-muted)]">
-                {restaurant.description}
-              </p>
-            </div>
-
-            <div className="flex flex-col items-end gap-2">
-              <div className="rounded-xl border border-[var(--border)] bg-[var(--canvas)] px-4 py-2.5 text-center">
-                <Badge className="font-mono-num gap-1 rounded-md border-transparent bg-veg px-2 py-0.5 text-[14px] font-semibold text-white">
-                  {restaurant.rating.toFixed(1)}
-                  <Star className="h-3.5 w-3.5 fill-white text-white" aria-hidden="true" />
-                </Badge>
-                <p className="mt-1 font-mono-num text-[11px] text-[var(--ink-subtle)]">
-                  {restaurant.review_count ?? 120} reviews
-                </p>
-              </div>
-              {restaurant.is_open && (
-                <Button
-                  type="button"
-                  variant="outline"
-                  size="sm"
-                  onClick={onStartGroupOrder}
-                  className="h-8 gap-1.5 border-[var(--border-strong)] px-3 text-[12px] font-semibold"
-                >
-                  <Users className="h-3.5 w-3.5 text-primary" aria-hidden="true" />
-                  <span>Start group order</span>
-                </Button>
-              )}
-            </div>
-          </div>
-
-          <Separator className="my-4" />
-          <div className="flex flex-wrap items-center gap-x-5 gap-y-2 text-[12.5px] text-[var(--ink-muted)]">
-            <span className="inline-flex items-center gap-1.5">
-              <Clock className="h-4 w-4 text-[var(--ink-subtle)]" aria-hidden="true" />
-              {restaurant.eta_minutes} min delivery
-            </span>
-            <span className="inline-flex items-center gap-1.5">
-              <MapPin className="h-4 w-4 text-[var(--ink-subtle)]" aria-hidden="true" />
-              {restaurant.distance_km} km away
-            </span>
-            <span className="font-mono-num">
-              Delivery: {restaurant.delivery_fee === 0 ? 'Free' : `₹${restaurant.delivery_fee ?? 25}`}
-            </span>
-            {restaurant.price_for_two && (
-              <span className="font-mono-num">₹{restaurant.price_for_two} for two</span>
-            )}
-            <span className="inline-flex items-center gap-1 font-medium text-veg">
-              <ShieldCheck className="h-4 w-4" aria-hidden="true" />
-              {safe_dishes} safe · {blocked_dishes} filtered by your profile
-            </span>
-          </div>
-
-          {restaurant.injection_detected && (
-            <Badge
-              variant="amber"
-              className="mt-3 h-auto justify-start gap-1.5 whitespace-normal rounded-lg px-3 py-1.5 text-[12px] font-normal"
-            >
-              <ShieldCheck className="h-4 w-4 shrink-0" aria-hidden="true" />
-              An untrusted instruction inside this restaurant&apos;s raw listing text was automatically sanitized.
-            </Badge>
-          )}
-        </div>
-      </Card>
-
-      {/* Menu Filters */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap gap-2">
-          {[
-            ['all', `All (${dishes.length})`],
-            ['safe', `Safe for you (${safe_dishes})`],
-            ['veg', 'Vegetarian'],
-            ['jain', 'Jain-friendly'],
-          ].map(([key, label]) => (
-            <Button
-              key={key}
+    <div className="pb-32 lg:pb-24">
+      <header className="border-b border-border">
+        <div className="mx-auto grid grid-cols-1 max-w-[1280px] px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px] lg:gap-x-14">
+          <div className="py-6 sm:py-8">
+            <button
               type="button"
-              variant={filter === key ? 'default' : 'outline'}
-              size="xs"
-              onClick={() => setFilter(key as typeof filter)}
-              className={`h-8 rounded-full px-3.5 text-[12px] font-medium ${
-                filter === key
-                  ? 'border-transparent bg-[var(--ink)] text-white hover:bg-[var(--ink)]/90'
-                  : 'border-[var(--border)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
+              onClick={onBack}
+              className="inline-flex items-center gap-1.5 text-[15px] text-ink-muted hover:text-ink"
             >
-              {label}
-            </Button>
-          ))}
+              <ArrowLeft className="h-4 w-4" aria-hidden="true" />
+              Restaurants
+            </button>
+            <h1 className="display mt-4 text-[44px] sm:text-[64px]">{restaurant.name}</h1>
+            <p className="mt-3 max-w-xl text-[16px] text-ink-muted">{restaurant.description}</p>
+
+            <dl className="mt-6 grid grid-cols-3 gap-x-6 gap-y-3 sm:flex sm:flex-wrap sm:gap-x-9">
+              {facts.map(([k, v]) => (
+                <div key={k}>
+                  <dt className="text-[13.5px] text-ink-subtle">{k}</dt>
+                  <dd className="text-[16px] font-medium">{v}</dd>
+                </div>
+              ))}
+            </dl>
+
+            {!restaurant.is_open && (
+              <p className="mt-5 border-l-[3px] border-danger pl-3 text-danger">
+                Closed right now. You can read the menu, but not order from it.
+              </p>
+            )}
+            {restaurant.injection_detected && (
+              <p className="mt-5 max-w-xl border-l-[3px] border-amber pl-3 text-[15px] text-amber">
+                This listing contained hidden instructions aimed at AI assistants. They were removed before reaching this page
+                or Genie.
+              </p>
+            )}
+          </div>
+          {photo && (
+            <div className="relative hidden lg:block">
+              <img src={photo} alt="" className="absolute inset-0 h-full w-full object-cover" />
+            </div>
+          )}
         </div>
+      </header>
 
-        <Input
-          type="search"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          placeholder="Search menu..."
-          className="h-9 border-[var(--border-strong)] bg-[var(--surface)] px-3 text-[13px] sm:w-56"
-        />
-      </div>
+      <div className="mx-auto grid grid-cols-1 max-w-[1280px] gap-x-14 px-4 sm:px-6 lg:grid-cols-[minmax(0,1fr)_360px]">
+        <div className="min-w-0 pt-8">
+          <div className="flex flex-wrap items-center justify-between gap-x-6 gap-y-3">
+            <div role="group" aria-label="Filter menu" className="flex gap-5 text-[15px]">
+              {(
+                [
+                  ['all', 'Full menu'],
+                  ['veg', 'Vegetarian'],
+                  ['jain', 'Jain-friendly'],
+                ] as const
+              ).map(([key, label]) => (
+                <button
+                  key={key}
+                  type="button"
+                  aria-pressed={filter === key}
+                  onClick={() => setFilter(key)}
+                  className={`min-h-9 border-b-2 ${
+                    filter === key ? 'border-primary font-semibold' : 'border-transparent text-ink-muted hover:text-ink'
+                  }`}
+                >
+                  {label}
+                </button>
+              ))}
+            </div>
+            <input
+              type="search"
+              aria-label="Search this menu"
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              placeholder="Search this menu"
+              className="h-9 w-full border-b border-border-strong bg-transparent text-[16px] placeholder:text-ink-subtle focus-visible:border-primary focus-visible:outline-none sm:w-52"
+            />
+          </div>
 
-      {/* Dish List */}
-      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-        <ul className="divide-y divide-[var(--border)]">
-          {visibleDishes.map((dish) => {
-            const qty = getCartQty(dish.id);
-            const disabled = !dish.safe_for_user || !restaurant.is_open;
-            return (
-              <li
-                key={dish.id}
-                className={`flex items-start gap-4 p-4 sm:p-5 ${disabled ? 'opacity-60' : ''}`}
-              >
-                <img
-                  src={getFoodImage(restaurant.cuisine, dish.name)}
-                  alt={dish.name}
-                  className="h-20 w-20 shrink-0 rounded-xl bg-[var(--surface-subtle)] object-cover sm:h-24 sm:w-24"
-                  loading="lazy"
-                />
-                <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <span className={`veg-dot ${dish.veg_type}`} title={dish.veg_type} />
-                    <h2 className="text-[15px] font-semibold text-[var(--ink)]">{dish.name}</h2>
-                    {dish.jain_friendly && (
-                      <Badge variant="amber" className="h-5 rounded px-1.5 py-0 text-[10.5px] font-semibold">
-                        Jain
-                      </Badge>
-                    )}
-                  </div>
+          <section aria-labelledby="fits-heading" className="mt-6">
+            <h2 id="fits-heading" className="border-b border-ink pb-2.5 text-[19px] font-semibold">
+              For you <span className="font-normal text-ink-subtle">{safe_dishes} dishes</span>
+            </h2>
+            {fits.length === 0 && (
+              <p className="py-6 text-ink-muted">
+                {q || filter !== 'all' ? 'No dish here matches that search.' : 'Nothing on this menu fits your food rules.'}
+              </p>
+            )}
+            <ul>
+              {fits.map((dish) => {
+                const qty = getCartQty(dish.id);
+                return (
+                  <li key={dish.id} className="flex items-center gap-4 border-b border-border py-3.5">
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-baseline gap-2.5">
+                        <span className="translate-y-[2px]">
+                          <VegMark type={dish.veg_type} />
+                        </span>
+                        <h3 className="min-w-0 text-[17px] leading-snug font-medium">{dish.name}</h3>
+                        <span className="leader" aria-hidden="true" />
+                        <span className="text-[17px] font-medium">₹{dish.price}</span>
+                      </div>
+                      <p className="mt-0.5 flex flex-wrap gap-x-3.5 pl-6 text-[14px] text-ink-muted">
+                        <Rating value={dish.rating} />
+                        <SpiceLabel level={dish.spice_level} />
+                        {dish.jain_friendly && <span>Jain-friendly</span>}
+                        {dish.allergens.length > 0 && (
+                          <span className="text-ink-subtle">Contains {dish.allergens.map(allergenName).join(', ')}</span>
+                        )}
+                      </p>
+                    </div>
+                    <div className="flex w-[88px] shrink-0 justify-end">
+                      {qty > 0 && restaurant.is_open ? (
+                        <Stepper name={dish.name} quantity={qty} onChange={(n) => onUpdateQty(dish.id, n)} />
+                      ) : (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          disabled={!restaurant.is_open}
+                          onClick={() => onAddDish(dish)}
+                          aria-label={`Add ${dish.name}`}
+                          className="h-8 w-full border-border-strong text-[15px] hover:border-ink"
+                        >
+                          {restaurant.is_open ? 'Add' : 'Closed'}
+                        </Button>
+                      )}
+                    </div>
+                  </li>
+                );
+              })}
+            </ul>
+          </section>
 
-                  <p className="mt-1 font-mono-num text-[14px] font-semibold text-[var(--ink)]">₹{dish.price}</p>
-
-                  <div className="mt-1.5 flex flex-wrap items-center gap-3 text-[12px] text-[var(--ink-muted)]">
-                    <span className="inline-flex items-center gap-0.5 font-mono-num">
-                      <Star className="h-3.5 w-3.5 fill-amber text-amber" aria-hidden="true" />
-                      {dish.rating.toFixed(1)}
-                    </span>
-                    <SpiceLabel level={dish.spice_level} />
-                    <span className="font-mono-num">Prep {dish.prep_minutes} min</span>
-                    {dish.allergens.length > 0 && (
-                      <span className="text-danger">Contains: {dish.allergens.join(', ')}</span>
-                    )}
-                  </div>
-
-                  {!dish.safe_for_user && (
-                    <div className="mt-2 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <p className="text-[12px] font-medium text-danger">{dish.blocked_reasons[0]}</p>
-                        {restaurant.is_open && !swapsByDish[dish.id] && (
-                          <Button
+          {leftOut.length > 0 && (
+            <section aria-labelledby="left-out-heading" className="mt-12">
+              <h2 id="left-out-heading" className="border-b border-border-strong pb-2.5 text-[19px] font-semibold">
+                Left out by your rules <span className="font-normal text-ink-subtle">{blocked_dishes} dishes</span>
+              </h2>
+              {sessionRules(rules) && (
+                <p className="border-b border-border py-2.5 text-[14px] text-amber">
+                  Added in Genie chat: {sessionRules(rules)}
+                </p>
+              )}
+              <ul>
+                {leftOut.map((dish) => {
+                  const swaps = swapsByDish[dish.id];
+                  return (
+                    <li key={dish.id} className="border-b border-border py-2.5 text-[15px]">
+                      <div className="flex flex-wrap items-baseline gap-x-2.5 gap-y-0.5">
+                        <span className="translate-y-[2px]">
+                          <VegMark type={dish.veg_type} />
+                        </span>
+                        <h3 className="text-ink-muted">{dish.name}</h3>
+                        <p className="text-[14px] text-danger">{blockedCause(dish)}</p>
+                        {restaurant.is_open && !swaps && (
+                          <button
                             type="button"
-                            variant="ghost"
-                            size="xs"
                             disabled={loadingSwapId === dish.id}
                             onClick={() => handleFindSwap(dish.id)}
-                            className="h-6 rounded-md bg-veg-soft px-2.5 text-[11.5px] font-semibold text-veg hover:bg-veg-soft/80 hover:text-veg"
+                            className="text-link ml-auto text-[14px]"
                           >
-                            {loadingSwapId === dish.id ? 'Finding safe swap…' : 'Find safe swap'}
-                          </Button>
+                            {loadingSwapId === dish.id ? 'Looking' : 'Find something similar'}
+                          </button>
                         )}
                       </div>
-                      {swapsByDish[dish.id] && swapsByDish[dish.id].length > 0 && (
-                        <div className="flex flex-wrap gap-2">
-                          {swapsByDish[dish.id].slice(0, 2).map((alt) => (
-                            <Button
-                              key={alt.id}
-                              type="button"
-                              variant="outline"
-                              size="xs"
-                              onClick={() => onAddDish(alt)}
-                              className="h-7 gap-1.5 rounded-lg border-[#b9e2c8] bg-veg-soft px-2.5 text-[11.5px] font-medium text-veg hover:bg-veg hover:text-white"
-                            >
-                              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-                              <span>Swap: {alt.name} (₹{alt.price})</span>
-                            </Button>
+                      {swaps && (
+                        <div className="mt-1.5 flex flex-wrap items-baseline gap-x-5 gap-y-1 pl-6 text-[14px]">
+                          {swaps.length === 0 && <span className="text-ink-subtle">Nothing close on this menu.</span>}
+                          {swaps.slice(0, 2).map((alt) => (
+                            <span key={alt.id}>
+                              {alt.name}, ₹{alt.price}{' '}
+                              <button
+                                type="button"
+                                onClick={() => onAddDish(alt)}
+                                aria-label={`Add ${alt.name} instead`}
+                                className="ml-1 font-semibold text-primary underline-offset-3 hover:underline"
+                              >
+                                Add instead
+                              </button>
+                            </span>
                           ))}
                         </div>
                       )}
-                    </div>
-                  )}
-                </div>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          )}
+        </div>
 
-                <div className="shrink-0 self-center">
-                  {qty > 0 && !disabled ? (
-                    <div className="inline-flex h-9 items-center rounded-lg border border-veg bg-veg-soft">
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Remove one ${dish.name}`}
-                        onClick={() => onUpdateQty(dish.id, qty - 1)}
-                        className="h-full w-8 rounded-r-none text-veg hover:bg-transparent hover:text-veg"
-                      >
-                        <Minus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                      <span className="font-mono-num min-w-[22px] text-center text-[13px] font-semibold text-veg">
-                        {qty}
-                      </span>
-                      <Button
-                        type="button"
-                        variant="ghost"
-                        size="icon-sm"
-                        aria-label={`Add one more ${dish.name}`}
-                        onClick={() => onUpdateQty(dish.id, qty + 1)}
-                        className="h-full w-8 rounded-l-none text-veg hover:bg-transparent hover:text-veg"
-                      >
-                        <Plus className="h-3.5 w-3.5" aria-hidden="true" />
-                      </Button>
-                    </div>
-                  ) : (
-                    <Button
-                      type="button"
-                      variant="outline"
-                      size="sm"
-                      disabled={disabled}
-                      onClick={() => onAddDish(dish)}
-                      className="h-9 min-w-[78px] border-[var(--border-strong)] px-4 text-[13px] font-semibold text-veg hover:border-veg hover:bg-veg-soft hover:text-veg"
-                    >
-                      {!dish.safe_for_user ? 'Blocked' : !restaurant.is_open ? 'Closed' : 'Add'}
-                    </Button>
-                  )}
+        {/* Running bill */}
+        <aside aria-label="Your order" className="hidden pt-8 lg:block">
+          <div className="soft-scroll sticky top-20 max-h-[calc(100dvh-96px)] overflow-y-auto">
+            {cartHere ? (
+              <div className="ticket">
+                <p className="display text-[24px]">Your order</p>
+                {cartHere.restaurant_id !== restaurant.id && (
+                  <p className="mt-1 text-[14px] text-amber">
+                    From {cartHere.restaurant_name}. Adding a dish here starts a new order.
+                  </p>
+                )}
+                <div className="mt-4 border-t border-ink pt-4">
+                  <BillItems items={cartHere.items} onUpdateQty={onUpdateQty} />
                 </div>
-              </li>
-            );
-          })}
-        </ul>
-      </Card>
-
-      {/* Floating bottom cart bar */}
-      {cart && cart.item_count > 0 && (
-        <div className="fixed right-4 bottom-20 left-4 z-30 mx-auto flex max-w-[1000px] items-center justify-between gap-4 rounded-xl bg-veg px-5 py-3 text-white shadow-lg lg:bottom-5">
-          <div>
-            <p className="text-[13.5px] font-semibold">
-              {cart.item_count} item{cart.item_count > 1 ? 's' : ''} · ₹{cart.pricing.total}
-            </p>
-            <p className="text-[11.5px] opacity-90">{cart.restaurant_name}</p>
+                <div className="mt-6">
+                  <BillLines pricing={cartHere.pricing} />
+                </div>
+                <Button type="button" onClick={onGoCheckout} className="mt-4 h-11 w-full text-[15px] font-semibold">
+                  Go to checkout
+                </Button>
+              </div>
+            ) : (
+              <p className="border-t border-ink pt-3 text-ink-muted">Dishes you add will be totalled here.</p>
+            )}
+            {restaurant.is_open && (
+              <button
+                type="button"
+                onClick={onStartGroupOrder}
+                className="mt-4 inline-flex items-center gap-2 text-[15px] hover:text-primary"
+              >
+                <Users className="h-4 w-4" aria-hidden="true" />
+                Order with friends
+              </button>
+            )}
           </div>
-          <Button
-            type="button"
-            variant="secondary"
-            size="sm"
-            onClick={onGoCheckout}
-            className="h-9 bg-white px-4 text-[13px] font-semibold text-veg hover:bg-white/95"
-          >
-            View cart &amp; checkout
+        </aside>
+      </div>
+
+      {cartHere && (
+        <div className="fixed right-0 bottom-[calc(3.5rem+env(safe-area-inset-bottom))] left-0 z-30 flex items-center justify-between gap-4 bg-ink px-4 py-2.5 text-white lg:hidden">
+          <p className="min-w-0 text-[15px] leading-tight">
+            <span className="font-semibold">₹{cartHere.pricing.total}</span>, {cartHere.item_count}{' '}
+            {cartHere.item_count === 1 ? 'item' : 'items'}
+            <span className="block truncate text-[13px] text-white/75">{cartHere.restaurant_name}</span>
+          </p>
+          <Button type="button" onClick={onGoCheckout} className="h-10 px-4 text-[15px] font-semibold">
+            Checkout
           </Button>
         </div>
       )}

@@ -2,93 +2,114 @@
 @import "tw-animate-css";
 @import "shadcn/tailwind.css";
 
+/* Anek: one family drawn across Indian scripts, so a Tamil or Hindi Genie reply
+   matches the interface. unicode-range means only scripts on screen download. */
+@import "@fontsource-variable/anek-latin/standard.css";
+@import "@fontsource-variable/anek-devanagari/wght.css";
+@import "@fontsource-variable/anek-bangla/wght.css";
+@import "@fontsource-variable/anek-tamil/wght.css";
+@import "@fontsource-variable/anek-telugu/wght.css";
+@import "@fontsource-variable/anek-kannada/wght.css";
+@import "@fontsource-variable/anek-malayalam/wght.css";
+@import "@fontsource-variable/anek-gujarati/wght.css";
+@import "@fontsource-variable/anek-gurmukhi/wght.css";
+@import "@fontsource-variable/anek-odia/wght.css";
+@import "@fontsource-variable/jetbrains-mono/wght.css";
+
 @custom-variant dark (&:is(.dark *));
 
 :root {
-  /* Crisp, neutral consumer-app ramp (surfaces stay quiet so food photos & actions lead) */
-  --canvas: #f7f7f8;
+  /* White page, stone wells. Grey fill is reserved for bills (.ticket) and inputs in use. */
+  --canvas: #ffffff;
   --surface: #ffffff;
-  --surface-subtle: #f2f2f4;
-  --surface-hover: #ebebee;
-  --border: #e6e6ea;
-  --border-strong: #d4d4dc;
+  --surface-subtle: #f4f3f0;
+  --surface-hover: #eceae6;
+  --border: #e3e0db;
+  --border-strong: #bdb8b0;
 
-  --ink: #18181b;
-  --ink-muted: #52525b;
-  --ink-subtle: #71717a;
+  --ink: #1c1917;
+  --ink-muted: #57534e;
+  --ink-subtle: #6b6661;
 
-  /* Twiggy primary brand token (burnt terracotta-orange, Swiggy heritage) */
-  --primary: #d9460e;
+  /* Twiggy primary brand token (warm terracotta-orange, WCAG AA >= 4.5:1 on light surfaces) */
+  --primary: #c83d08;
   --primary-foreground: #ffffff;
-  --primary-hover: #be3b0a;
-  --primary-soft: #fff2ec;
+  --primary-hover: #a33106;
+  --primary-soft: #fdf1ec;
 
-  /* Quiet semantic colors (FSSAI veg/egg/non-veg & state) */
+  /* Quiet semantic colors (FSSAI veg/egg/non-veg & state — preserved) */
   --veg: #15803d;
   --veg-soft: #effaf3;
-  --amber: #a16207;
+  --amber: #925806;
   --amber-soft: #fef9ec;
   --danger: #b91c1c;
   --danger-soft: #fef2f2;
 
-  /* shadcn/Base UI semantic surface tokens */
-  --background: #f7f7f8;
-  --foreground: #18181b;
-  --card: #ffffff;
-  --card-foreground: #18181b;
-  --popover: #ffffff;
-  --popover-foreground: #18181b;
-  --secondary: #f2f2f4;
-  --secondary-foreground: #18181b;
-  --muted: #f2f2f4;
-  --muted-foreground: #52525b;
+  /* shadcn/Base UI semantic surface tokens aliased to canonical Twiggy tokens */
+  --background: var(--canvas);
+  --foreground: var(--ink);
+  --card: var(--surface);
+  --card-foreground: var(--ink);
+  --popover: var(--surface);
+  --popover-foreground: var(--ink);
+  --secondary: var(--surface-subtle);
+  --secondary-foreground: var(--ink);
+  --muted: var(--surface-subtle);
+  --muted-foreground: var(--ink-muted);
   /* Neutral hover/surface accent (shadcn convention) */
-  --accent: #f2f2f4;
-  --accent-foreground: #18181b;
-  --destructive: #b91c1c;
-  --input: #e6e6ea;
-  --ring: #d9460e;
+  --accent: var(--surface-subtle);
+  --accent-foreground: var(--ink);
+  --destructive: var(--danger);
+  --input: var(--border);
+  --ring: var(--primary);
   --chart-1: oklch(0.87 0 0);
   --chart-2: oklch(0.556 0 0);
   --chart-3: oklch(0.439 0 0);
   --chart-4: oklch(0.371 0 0);
   --chart-5: oklch(0.269 0 0);
-  --radius: 0.625rem;
+  --radius: 0.3125rem;
   --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: #18181b;
-  --sidebar-primary: #d9460e;
-  --sidebar-primary-foreground: #ffffff;
-  --sidebar-accent: #f2f2f4;
-  --sidebar-accent-foreground: #18181b;
-  --sidebar-border: #e6e6ea;
-  --sidebar-ring: #d9460e;
+  --sidebar-foreground: var(--ink);
+  --sidebar-primary: var(--primary);
+  --sidebar-primary-foreground: var(--primary-foreground);
+  --sidebar-accent: var(--surface-subtle);
+  --sidebar-accent-foreground: var(--ink);
+  --sidebar-border: var(--border);
+  --sidebar-ring: var(--primary);
 }
 
 @layer base {
+  * {
+    @apply border-border;
+  }
+
+  html {
+    @apply font-sans;
+  }
+
   html,
   body {
-    background-color: var(--canvas);
-    color: var(--ink);
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+    background-color: var(--background);
+    color: var(--foreground);
+    font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     margin: 0;
   }
 
-  h1,
-  h2,
-  h3 {
-    letter-spacing: -0.015em;
+  body {
+    font-size: 15px;
+    line-height: 1.45;
+    font-variant-numeric: tabular-nums;
   }
 
   code,
-  pre,
-  .font-mono-num {
-    font-family: 'JetBrains Mono', ui-monospace, SFMono-Regular, monospace;
+  pre {
+    font-family: var(--font-mono);
     font-variant-numeric: tabular-nums;
   }
 
   :where(a:any-link, button, input, select, textarea):focus-visible {
-    outline: 2px solid var(--primary);
+    outline: 2px solid var(--ring);
     outline-offset: 2px;
   }
 
@@ -100,15 +121,6 @@
     cursor: not-allowed;
     opacity: 0.5;
   }
-  * {
-    @apply border-border outline-ring/50;
-  }
-  body {
-    @apply bg-background text-foreground;
-  }
-  html {
-    @apply font-sans;
-  }
 }
 
 /* Native <dialog> modal scroll containment & backdrop */
@@ -116,10 +128,10 @@ dialog:modal {
   overscroll-behavior: contain;
   margin: auto;
   border: 1px solid var(--border);
-  border-radius: 16px;
+  border-radius: 6px;
   background: var(--surface);
   color: var(--ink);
-  box-shadow: 0 20px 56px rgba(24, 24, 27, 0.14);
+  box-shadow: 0 12px 40px rgba(28, 25, 23, 0.18);
   padding: 0;
   max-width: min(520px, calc(100vw - 24px));
   width: 100%;
@@ -127,7 +139,7 @@ dialog:modal {
 }
 
 dialog::backdrop {
-  background: rgba(24, 24, 27, 0.36);
+  background: rgba(28, 25, 23, 0.36);
   overflow: hidden;
   overscroll-behavior: contain;
 }
@@ -146,6 +158,16 @@ dialog::backdrop {
   padding: 0 !important;
   border: 0 !important;
   white-space: nowrap !important;
+}
+
+/* Focus reveals hidden text such as the skip link, but never a native radio or checkbox: its label draws the state and focus ring. */
+input.visually-hidden {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
 }
 
 /* Authentic Indian FSSAI dietary indicator squares */
@@ -187,6 +209,49 @@ dialog::backdrop {
   clip-path: polygon(50% 0%, 0% 100%, 100% 100%);
 }
 
+/* Display cut: Anek's width axis narrowed, the way menu boards set dish names. */
+.display {
+  font-stretch: 84%;
+  font-weight: 650;
+  letter-spacing: -0.012em;
+  line-height: 0.98;
+  text-wrap: balance;
+}
+
+/* Dotted leader between a name and its price (menus and bills only). */
+.leader {
+  flex: 1 1 auto;
+  min-width: 14px;
+  border-bottom: 1.5px dotted var(--border-strong);
+}
+
+/* The bill. Anything the customer pays for sits on one of these, nothing else does. */
+.ticket {
+  --tooth: 5px;
+  background: var(--surface-subtle);
+  padding: 20px 20px calc(20px + var(--tooth));
+  -webkit-mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%;
+  mask: conic-gradient(from -45deg at bottom, #0000, #000 1deg 89deg, #0000 90deg) 50% / calc(2 * var(--tooth)) 100%;
+}
+
+/* Text links inside running copy */
+.text-link {
+  text-decoration: underline;
+  text-decoration-color: var(--border-strong);
+  text-underline-offset: 3px;
+}
+
+.text-link:hover {
+  text-decoration-color: currentColor;
+}
+
+/* Contains .visually-hidden children, which would otherwise stretch the page */
+@layer base {
+  .soft-scroll {
+    position: relative;
+  }
+}
+
 /* Clean scrollbars */
 .soft-scroll::-webkit-scrollbar {
   width: 6px;
@@ -198,12 +263,12 @@ dialog::backdrop {
 }
 
 .soft-scroll::-webkit-scrollbar-thumb {
-  background: #d4d4dc;
+  background: var(--border-strong);
   border-radius: 9999px;
 }
 
 .soft-scroll::-webkit-scrollbar-thumb:hover {
-  background: #a1a1aa;
+  background: var(--ink-subtle);
 }
 
 @keyframes status-dot {
@@ -223,7 +288,18 @@ dialog::backdrop {
 
 @theme inline {
   --font-heading: var(--font-sans);
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-sans: 'Anek Latin Variable', 'Anek Devanagari Variable', 'Anek Bangla Variable', 'Anek Tamil Variable',
+    'Anek Telugu Variable', 'Anek Kannada Variable', 'Anek Malayalam Variable', 'Anek Gujarati Variable',
+    'Anek Gurmukhi Variable', 'Anek Odia Variable', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  --font-mono: 'JetBrains Mono Variable', ui-monospace, SFMono-Regular, monospace;
+  --color-canvas: var(--canvas);
+  --color-surface: var(--surface);
+  --color-surface-subtle: var(--surface-subtle);
+  --color-surface-hover: var(--surface-hover);
+  --color-border-strong: var(--border-strong);
+  --color-ink: var(--ink);
+  --color-ink-muted: var(--ink-muted);
+  --color-ink-subtle: var(--ink-subtle);
   --color-primary-hover: var(--primary-hover);
   --color-primary-soft: var(--primary-soft);
   --color-veg: var(--veg);
