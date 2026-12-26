@@ -5,6 +5,8 @@ import tailwindcss from '@tailwindcss/vite';
 import path from 'path';
 
 export default defineConfig({
+  // The .env file configures the server. Read here, its NODE_ENV=development would put React's development build in production.
+  envDir: false,
   plugins: [react(), tailwindcss()],
 
   resolve: {
