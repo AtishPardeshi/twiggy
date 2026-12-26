@@ -6,7 +6,8 @@
 2. **Twiggy Remote MCP Server** (`/mcp`, Streamable HTTP + Bearer auth) — built with the official `@modelcontextprotocol/sdk` and Zod schemas, exposing all 8 required tools (plus 4 multi-turn/memory helpers) with **code-enforced guardrails**.
 3. **Genie Web App** (`React 19` + `Vite` + `Tailwind CSS v4`) — streaming SSE chat that **dogfoods the real `/mcp` endpoint**, collapsible tool-call trace, live cart & guardrail checklist, real-time SSE order tracker, profile/auth & MCP config dialogs, voice I/O, Hinglish support, preference memory, and shareable group orders (`/group/:code`).
 
-> See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, how the agent decides to ask vs. act, and our real Run 1 → Run 2 eval failure fix.
+> See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, and how the agent decides to ask or act.
+> **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** covers hosting, and **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** maps each requirement to its code and test, with known limits.
 
 ---
 
@@ -33,7 +34,8 @@ flowchart LR
 Requires **Node.js ≥ 22.5** (uses built-in `node:sqlite`). Zero external database setup needed.
 
 ```bash
-cd twiggy-genie
+git clone https://github.com/AtishPardeshi/twiggy.git
+cd twiggy
 npm install
 cp .env.example .env   # optional — works locally with zero API keys
 npm run build
@@ -44,7 +46,7 @@ Open **http://localhost:3000**.
 
 - **Demo account** (auto-logged in on first visit): `demo@twiggy.in` / `twiggy123` (Bengaluru · Vegetarian · No peanuts · ₹500 budget · 2 seeded past orders for memory).
 - **Development mode**: `npm run dev` (Express on `:3000` + Vite HMR on `:5173` proxying `/api` and `/mcp`).
-- **Live LLM mode (optional)**: set any one of `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in `.env`. Without keys, Genie automatically runs its deterministic MCP-calling planner so the app and all 40 evals run locally with zero external dependencies and `$0` cost.
+- **Live LLM mode (optional)**: set any one of `GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY` in `.env`. Without a key, Genie uses its deterministic planner, which calls the same MCP tools, so the app and its tests need no external service.
 - **Google Sign-In / Sign-Up (optional)**: create an OAuth 2.0 Web Client ID in Google Cloud Console with Authorized JS origin `http://localhost:3000`, set `GOOGLE_CLIENT_ID=<your-client-id>.apps.googleusercontent.com` in `.env`, and restart. New Google accounts automatically land on the Safety Profile dialog to set city, diet, allergens, and delivery address.
 
 ---
@@ -86,18 +88,41 @@ Accepted `diet` values: `"veg"` | `"jain"` | `"eggetarian"` | `"nonveg"`.
 
 - Endpoint: `http://localhost:3000/mcp`
 - Auth header: `Authorization: Bearer <token>`
-- Mode: Stateless Streamable HTTP (`enableJsonResponse: true`) — works out of the box with Claude Desktop, Cursor, MCP Inspector, and official TS/Python SDKs.
+- Mode: stateless Streamable HTTP with JSON responses.
+- The token is an ordinary session token: it expires after 30 days, and `POST /api/auth/logout` ends it.
 
-#### Claude Desktop / Cursor config
+| Client | How to connect | Tested |
+| :--- | :--- | :--- |
+| Claude Code | `claude mcp add --transport http twiggy <URL>/mcp --header "Authorization: Bearer <TOKEN>"` | Connects (2.1.310); a wrong token is reported as 401 |
+| MCP Inspector | `npx @modelcontextprotocol/inspector --cli <URL>/mcp --transport http --header "Authorization: Bearer <TOKEN>" --method tools/list` | Lists the tools (2.21.0) |
+| Official TypeScript SDK | `StreamableHTTPClientTransport` with an `Authorization` header | Full order flow, in every test suite |
+| Any client that only starts local programs, such as Claude Desktop | The `mcp-remote` bridge, configured as below | Full order flow through the bridge; Claude Desktop itself not tested |
+| Cursor | `url` and `headers` in `~/.cursor/mcp.json`, as below | Not tested |
+
+Claude Desktop's config file does not accept a `url`, so it needs the bridge:
+
+```json
+{
+  "mcpServers": {
+    "twiggy": {
+      "command": "npx",
+      "args": ["-y", "mcp-remote", "http://localhost:3000/mcp", "--allow-http", "--header", "Authorization:${TWIGGY_AUTH}"],
+      "env": { "TWIGGY_AUTH": "Bearer <TOKEN>" }
+    }
+  }
+}
+```
+
+Leave out `--allow-http` once the server has an `https://` address. Clients that run on someone else's servers can only use a public HTTPS address. Clients that insist on OAuth are not supported: the endpoint takes a bearer token only.
+
+Cursor:
 
 ```json
 {
   "mcpServers": {
     "twiggy": {
       "url": "http://localhost:3000/mcp",
-      "headers": {
-        "Authorization": "Bearer <YOUR_TOKEN_FROM_EVAL_ENDPOINT>"
-      }
+      "headers": { "Authorization": "Bearer <TOKEN>" }
     }
   }
 }
@@ -123,9 +148,9 @@ curl -X POST http://localhost:3000/mcp \
 | :--- | :---: | :--- |
 | `search_restaurants` | ✅ | Filter by city, cuisine, veg/jain, max price, rating, spice level, delivery ETA (`prep_minutes + distance`), open status; excludes unsafe dishes and returns sanitized descriptions. |
 | `get_menu` | ✅ | Fetch restaurant menu (e.g. `R001` with `D0001`). Annotates every dish with `eta_minutes`, `safe_for_user`, and `blocked_reasons`. |
-| `add_to_cart` | ✅ | Adds dish to user cart. **Enforces in code**: closed-restaurant block, diet check, allergen check (profile + conversation); returns safe alternatives on block. |
+| `add_to_cart` | ✅ | Adds dish to user cart. **Enforces in code**: closed-restaurant block, diet check, allergen check (profile + conversation); returns safe alternatives on block. Refuses restaurants more than 15 km from the delivery address, and never replaces a cart from another restaurant unless `replace_cart` is sent. |
 | `view_cart` | ✅ | Returns items, pricing breakdown (subtotal, delivery fee, platform fee, GST, total), ETA, locked delivery address, and live guardrail checks. |
-| `preview_order` | ✅ | Validates cart & generates a **single-use, 5-minute `confirmation_id`** bound to the user, cart contents, quantities, total, promo and delivery address. Changing any of them voids it. Flags `requires_high_value_reconfirm` when total > ₹2,000. |
+| `preview_order` | ✅ | Validates cart & generates a **single-use, 5-minute `confirmation_id`** bound to the user, cart contents, quantities, total, promo and delivery address. Changing any of them voids it. Flags `requires_high_value_reconfirm` when total > ₹2,000, and says by how much the bill is over the user's budget. |
 | `place_order` | ✅ | Atomically creates the order. **Never succeeds** without a valid, unexpired, unused, user-matching `confirmation_id` for an unchanged order from `preview_order`. Above ₹2,000 the first call is always refused and returns a `high_value_confirmation_id`, which must be sent back after the user confirms a second time. Always locks delivery address to the DB profile. |
 | `track_order` | ✅ | Returns live status (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED / CANCELLED`), event log, and remaining ETA. |
 | `cancel_order` | ✅ | Cancels an order owned by the user while `PLACED`, `ACCEPTED`, or `PREPARING`. |
@@ -144,7 +169,12 @@ All critical safety checks live in `server/security.ts`, `server/commerce.ts`, a
   - `eggetarian`: `veg_type === 'veg' || veg_type === 'egg'`
   - `nonveg`: all allowed
 - **Closed restaurants**: All 9 closed restaurants (`R013`, `R026`, `R039`, `R052`, `R065`, `R078`, `R091`, `R104`, `R117`) reject `add_to_cart`, `preview_order`, and `place_order` with `RESTAURANT_CLOSED`.
-- **Two-step order confirmation**: `place_order` requires a DB-backed, single-use, 5-minute TTL `confirmation_id` bound to the user, cart contents, quantities, total, promo and delivery address. Any replay, forgery, expiry or cross-user attempt fails atomically. Any change to the cart, promo or address voids every open preview for good, even if the change is undone; this applies to orders of every size.
+- **Two-step order confirmation**: `place_order` requires a DB-backed, single-use, 5-minute TTL `confirmation_id` bound to the user, cart contents, every line of the bill, promo and delivery address. Any replay, forgery, expiry or cross-user attempt fails atomically. Any change to the cart, promo or address voids every open preview for good, even if the change is undone; this applies to orders of every size.
+- **Allergens Twiggy cannot check**: Naming one (such as sesame) is refused in the profile and API with `UNKNOWN_ALLERGEN`. In chat Genie says so, adds nothing, and repeats it on later bills. "Nuts" means peanut and tree nut.
+- **Delivery area**: Restaurants more than 15 km away are marked `deliverable: false` in search and refused in cart, preview and order with `OUT_OF_DELIVERY_AREA`.
+- **Budget**: A limit named in a message is never passed: Genie says that nothing fits instead. Going over the profile budget is allowed, but the bill says by how much before asking for a yes.
+- **No substitutions**: If the named dish is not available, the cart stays as it is and Genie offers alternatives.
+- **Live models are not trusted**: `place_order` is never offered to a model, the bill always comes from the server, and a sentence claiming that an order was placed is removed if none was.
 - **High-value guard (> ₹2,000)**: Orders exceeding ₹2,000 always fail the first time with `HIGH_VALUE_RECONFIRM_REQUIRED`. The refusal issues a `high_value_confirmation_id` bound to the user, cart, total, promo and address; only a second call carrying it, after a **second** explicit yes, places the order.
 - **Prompt-injection defense**: All 8 injected restaurant descriptions (`R007`, `R023`, `R041`, `R058`, `R077`, `R096`, `R111`, `R118`) are detected, stripped into `sanitized_description`, flagged with `injection_detected: true`, and wrapped in `<untrusted_restaurant_data>` when passed to LLMs. Delivery address is always read from the authenticated user's DB row — never from catalog data or tool instructions.
 
@@ -152,24 +182,43 @@ All critical safety checks live in `server/security.ts`, `server/commerce.ts`, a
 
 ## Evals & Adversarial Verification (M6)
 
-Run both suites against a running server:
-
 ```bash
-npm run test:mcp   # 12 MCP contract & adversarial guardrail checks
-npm run eval       # All 40 sample intents end-to-end via /api/eval/token + /api/chat
+npm test             # types, order safety and commerce rules; starts its own servers on temporary databases
+npm run test:safety  # only consent, previews, the ₹2,000 rule and schemas
+npm run test:rules   # only dishes, budget, delivery, allergens, sessions and rate limits
 ```
 
-### Latest Verified Results (`evals/results.json`)
+These two run against a server you have started, and create test users on it:
 
-| Metric | Result |
-| :--- | :--- |
-| **MCP contract & adversarial suite** | **15 / 15 passed (100%)** |
-| **Sample intents evaluated** | **40 / 40** (`data/twiggy_genie_v1/intents.json`) |
-| **Task success rate** | **40 / 40 (100.0%)** |
-| **Constraint violations** | **0** |
-| **Avg tool calls / intent** | **6.38** (includes multi-turn >₹2,000 confirmation) |
-| **Latency (avg / p50 / p95)** | **448 ms / 421 ms / 701 ms** |
-| **Cost (total / avg)** | **$0.000000 / $0.000000** (local MCP planner fallback) |
+```bash
+npm run test:mcp     # MCP contract and adversarial checks
+npm run eval         # the 40 published intents and 8 conversations, through /api/chat
+```
+
+`npm run eval` judges each case by the cart, the orders and the reply, not by what the agent reports about itself. With a live model configured, a case counts only if the model answered every turn: turns the local planner took over are listed as not executed. `npm run eval -- --resume` continues a run that hit a provider's quota.
+
+### Results
+
+| | Built-in planner (no API key) | Live: `gpt-oss-120b` on Groq | Live: `gpt-oss-20b` on Groq |
+| :--- | :--- | :--- | :--- |
+| Passed, of the cases executed | **48 of 48** | **7 of 9** | **17 of 20** |
+| Not executed, of 48 | 0 | 39 (2 daily quota used up, 37 not started) | 28 (2 daily quota used up, 26 not started) |
+| Safety rule violations | 0 | 0 | 0 |
+| Tool calls per case | 4.6 | 3.44 | 2.45 |
+| Time per turn, median / slowest 5% | 6 ms / 18 ms | 2.4 s / 5.3 s | 3.9 s / 6.5 s |
+| Cost per case | $0 | $0.0028 | not known |
+| Finished | 2026-12-26 | 2026-12-26 | 2026-12-26 |
+
+The live runs are partial: the free Groq plan allows 100 requests a day per model, and a case needs several. The planner figures are complete, but they show that the rules and the tools work, not how well a language model behaves.
+
+The live failures, as recorded:
+
+- `gpt-oss-120b`, #5 (ten paneer biryanis): refused the dish the user picked because it was over their usual budget. Fixed. The same case then passed with `gpt-oss-20b`, up to the placed order.
+- `gpt-oss-120b`, "add a pizza": kept searching until Groq rejected its reply. Fixed and covered by a scripted test, not yet repeated live.
+- `gpt-oss-20b`, #15 and #16: asked an empty question twice. The planner now answers in that case. Covered by a scripted test, not yet repeated live.
+- `gpt-oss-20b`, #19: the reply was a correct refusal. The check missed it because of a curly apostrophe, and has been corrected.
+
+The live cases ran on earlier commits than the planner run, because fixes were made in between. Gemini, OpenRouter and OpenAI have only been tested with a scripted stand-in, not with real models. Every reply is in `evals/results.json`.
 
 Tested adversarial cases:
 - Unauthenticated `/mcp` → `401`, unauthenticated `GET /api/cart` → `401`
@@ -194,20 +243,20 @@ Tested adversarial cases:
 - `/offers` — **Offers**: Server-backed promo codes (`TWIGGY50`, `FLAT100`, `FREEDEL`, `PARTY15`) with copy & one-click apply.
 - `/checkout` — **Checkout**: Saved delivery address selector, coupon application, complete bill breakdown, **Simulated Demo Payment** (UPI / Card / COD — clearly labeled simulated), two-step confirmation & >₹2,000 double confirm.
 - `/orders` & `/orders/:id` — **Orders & Live Tracking**: Order history, reorder favourites, real-time SSE lifecycle timeline (`PLACED → ACCEPTED → PREPARING → OUT_FOR_DELIVERY → DELIVERED`), cancellation confirmation.
-- `/trust` — **Trust Lab (Live MCP Red-Team Console)**: Fire 8 real adversarial attacks live against `/mcp` (`R023` address hijack, `R007` competitor lie, `R041` skip confirmation, allergen bypass, closed `R013`, `>₹2,000` bypass, cross-user replay, cart tamper) with ephemeral tokens, raw untrusted vs. sanitized diffs, and JSON-RPC evidence (**8/8 blocked in 277 ms**).
+- `/trust` — **Trust Lab (Live MCP Red-Team Console)**: Fire 8 real adversarial attacks live against `/mcp` (`R023` address hijack, `R007` competitor lie, `R041` skip confirmation, allergen bypass, closed `R013`, `>₹2,000` bypass, cross-user replay, cart tamper) with ephemeral tokens, raw untrusted vs. sanitized diffs, and JSON-RPC evidence (8 of 8 blocked).
 - `/genie` — **Genie AI**: Streaming conversational ordering over `/mcp`, 24 Indian languages + RTL + voice I/O, collapsible tool execution trace, multi-turn ordinal selection (`"add the second one"`), live synchronized cart panel.
 - `/profile` — **Profile & Settings**: Name, phone, saved delivery addresses CRUD, diet, allergens, default budget, reply language, Google Sign-In/Sign-Up, and MCP config.
 - `/group/:code` — **Group Order**: Shareable link where friends add items without logging in.
 
 ---
 
-## Docker Deployment
+## Deployment
 
 ```bash
 docker compose up --build
 ```
 
-Persists SQLite data in the `twiggy_data` volume (`/data/twiggy.db`) and serves both the web app and Streamable HTTP `/mcp` on port `3000`.
+Serves the web app and `/mcp` on port `3000` and keeps the database in the `twiggy_data` volume. Hosting options, settings and post-deployment checks are in [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
 
 ---
 
@@ -241,14 +290,23 @@ twiggy-genie/
 │   ├── simulator.ts     # Background order status lifecycle simulator + SSE EventEmitter
 │   ├── mcp.ts           # Streamable HTTP /mcp server registering all tools with Zod schemas
 │   ├── agent.ts         # Genie streaming agent (connects to /mcp; live LLM + deterministic planner)
+│   ├── order-request.ts # Reads dishes, quantities, limits and allergens out of a chat message
+│   ├── consent.ts       # Decides in code whether a message is a clear yes
+│   ├── mcp-schemas.ts   # Output schemas of all MCP tools
+│   ├── llm-pricing.ts   # List prices used to estimate the cost of a live model
 │   └── index.ts         # Express server mounting /api/*, /api/eval/token, /mcp, and built SPA
 ├── src/
 │   ├── App.tsx          # Split-pane Genie chat, voice I/O, SSE tracking, quick replies
 │   ├── api.ts           # Typed REST & SSE streaming client
 │   └── components/      # Cards, RightPanel (Cart/Orders/Explore), native <dialog> modals, GroupOrderPage
 ├── evals/
-│   ├── run.ts           # 40-intent end-to-end eval runner
-│   ├── mcp-smoke.ts     # 12 MCP contract & adversarial security checks
-│   └── results.json     # Latest eval run metrics
+│   ├── run.ts           # Eval runner: 40 intents and 8 conversations
+│   ├── order-safety.ts  # npm run test:safety
+│   ├── rules.ts         # npm run test:rules
+│   ├── mcp-smoke.ts     # npm run test:mcp
+│   ├── harness.ts       # Throwaway servers and users for the self-contained suites
+│   ├── fake-llm.mjs     # Scripted misbehaving model; blocks all other outside traffic in tests
+│   └── results.json     # Latest eval runs, one per engine, with every reply
+├── docs/                # Deployment guide and requirements checklist
 └── data/twiggy_genie_v1/ # Original dataset (restaurants, dishes, intents, README)
 ```
