@@ -437,6 +437,23 @@ async function liveModel(srv: Server): Promise<void> {
     assert.deepEqual([r.provider, r.llm_fallback_reason], ['openai', undefined]);
     assert.match(r.reply, /found no pizza/);
   });
+  await check('Live model: "the second one" is exactly the dish it listed second, whatever the profile budget', async () => {
+    const u = await User.create(srv, { budget: 100 });
+    await u.chat('scenario-offer');
+    const none = await u.chat('add the third one');
+    assert.match(none.reply, /only listed 2/, 'an invented dish cannot be picked');
+    const r = await u.chat('add the second one');
+    assert.match((await lines(u)).join(), /^1x Mysore Masala Dosa \(Special\)/);
+    assert.match(r.reply, /Over budget/);
+    assert.equal(r.awaiting_confirmation, true);
+  });
+  await check('Live model: a list is forgotten once the talk moves on', async () => {
+    const u = await User.create(srv);
+    await u.chat('scenario-offer');
+    await u.chat('scenario-ask');
+    await u.chat('add the first one');
+    assert.deepEqual(await lines(u), []);
+  });
   await check('Live model: the quantity asked for survives picking an alternative', async () => {
     const u = await User.create(srv);
     await u.chat('scenario-none, 4 pizzas');

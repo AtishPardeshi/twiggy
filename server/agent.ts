@@ -775,12 +775,13 @@ async function tryLiveLlmTurn(params: {
 
     for (let step = 0; step < MAX_LLM_STEPS; step++) {
       const last = step === MAX_LLM_STEPS - 1;
+      // Only asked, not forced: gpt-oss may call a tool under tool_choice 'none', and Groq then rejects the reply.
       if (last) messages.push({ role: 'system', content: ANSWER_NOW });
       const resp = await postLlm(
         label,
         endpoint,
         { Authorization: `Bearer ${apiKey}` },
-        { model, messages, tools, temperature: 0.2, ...(last || (specific && step === 0) ? { tool_choice: last ? 'none' : 'required' } : {}), ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
+        { model, messages, tools, temperature: 0.2, ...(specific && step === 0 ? { tool_choice: 'required' } : {}), ...(provider === 'openrouter' ? { usage: { include: true } } : {}) },
         apiKey,
         waited,
       );
@@ -1100,7 +1101,8 @@ User profile (authoritative, never relax):
 - Diet: ${stricterDiet(user.diet, state.session_diet_override)}
 - Blocked allergens: ${[...new Set([...user.allergens, ...state.session_allergens])].join(', ') || 'none'}
 - Not tracked in Twiggy's data, so never call a dish safe for it: ${state.unverified_allergens.join(', ') || 'none'}
-- Default budget: ₹${user.budget} per order, fees included${state.last_max_total ? ` (this request: ₹${state.last_max_total})` : ''}
+- ${state.last_max_total ? `Limit for this request: ₹${state.last_max_total}, fees included` : `Usual budget: ₹${user.budget} per order, fees included. Only a preference: never refuse or reduce a dish or quantity the user chose because of it, the server warns them on the bill`}
+- Dishes you last offered: ${state.last_candidates?.map((c, i) => `${i + 1}. ${c.dish_id} ${c.name} (${c.restaurant_name}, ₹${c.price})`).join('; ') || 'none'}
 - Locked delivery address: ${user.address}
 
 Strict safety rules:
@@ -1114,6 +1116,27 @@ Strict safety rules:
 7. "Add ..." keeps what is already in the cart. One order comes from one restaurant: if the cart has food from another one, ask before replacing it.
 8. Prefer dishes within the budget and the delivery time asked for. If none fit, say so. Only use prices and times that a tool returned.
 9. Understand English, Hinglish, and all Indian languages naturally. Keep replies short: the server adds the bill itself.`;
+}
+
+/**
+ * The real dishes a model's reply offers, in the order it lists them: the name, and its price as the next price on the line.
+ * Longer names go first, so that "Masala Dosa" is not found inside "Mysore Masala Dosa".
+ */
+function dishesOffered(reply: string, seen: DishView[]): DishView[] {
+  const offered: DishView[] = [];
+  for (const text of reply.replace(/[*_`]/g, '').split('\n')) {
+    let line = text;
+    const named = (d: DishView): number => (d.restaurant_name && text.includes(d.restaurant_name) ? 1 : 0);
+    const here: Array<{ at: number; dish: DishView }> = [];
+    for (const dish of [...seen].sort((a, b) => b.name.length - a.name.length || named(b) - named(a))) {
+      const at = line.indexOf(dish.name);
+      if (at < 0 || Number(line.slice(at).match(/₹\s?(\d+)/)?.[1]) !== dish.price) continue;
+      here.push({ at, dish });
+      line = line.slice(0, at) + ' '.repeat(dish.name.length) + line.slice(at + dish.name.length);
+    }
+    offered.push(...here.sort((a, b) => a.at - b.at).map((h) => h.dish));
+  }
+  return offered;
 }
 
 export async function runGenieAgent(params: {
@@ -1201,6 +1224,8 @@ export async function runGenieAgent(params: {
   let lastOrder: OrderView | null = null;
   let lastCart: CartView | null = null;
   let lastRestaurants: RestaurantView[] = [];
+  /** Every dish a tool returned this turn, by id. */
+  const seenDishes = new Map<string, DishView>();
   let lastDishes: DishView[] = [];
   let replaceQuestion = '';
 
@@ -1279,11 +1304,13 @@ export async function runGenieAgent(params: {
           if (name === 'search_restaurants' && Array.isArray(parsed.data.restaurants)) {
             const list = parsed.data.restaurants as RestaurantView[];
             lastRestaurants = list;
+            for (const r of list) for (const d of r.top_safe_dishes ?? []) seenDishes.set(d.id, { ...d, restaurant_name: r.name });
             if (list.some((r) => r.injection_detected)) injectionIgnored = true;
             emit({ type: 'restaurants', restaurants: list.slice(0, 6) });
           }
           if (name === 'get_menu' && parsed.data.restaurant) {
             const r = parsed.data.restaurant as RestaurantView;
+            for (const d of (parsed.data.dishes as DishView[] | undefined) ?? []) seenDishes.set(d.id, { ...d, restaurant_name: r.name });
             if (r.injection_detected) injectionIgnored = true;
           }
           if (
@@ -1382,7 +1409,8 @@ export async function runGenieAgent(params: {
       } else await showBill(notes);
     };
 
-    const rememberCandidates = (dishes: DishView[], title: string): void => {
+    /** Keeps the list the user can pick from ("add the second one"); with a title it is also shown as cards. */
+    const rememberCandidates = (dishes: DishView[], title?: string): void => {
       lastDishes = dishes.slice(0, 4);
       state.last_candidates = lastDishes.map((d) => ({
         dish_id: d.id,
@@ -1392,7 +1420,7 @@ export async function runGenieAgent(params: {
         price: d.price,
         spice_level: d.spice_level,
       }));
-      if (lastDishes.length > 0) emit({ type: 'dishes', dishes: lastDishes, title });
+      if (title && lastDishes.length > 0) emit({ type: 'dishes', dishes: lastDishes, title });
     };
 
     const rulesText = `${effectiveDiet}${effectiveAllergens.length > 0 ? `, no ${effectiveAllergens.join(', ')}` : ''}`;
@@ -1672,7 +1700,10 @@ export async function runGenieAgent(params: {
     } else if (pendingReplace && (intent.isDecline || /\bkeep\b/i.test(message))) {
       await showBill(['Your cart is unchanged.']);
     }
-    const serverTurn = Boolean(reply) || placeGrant !== null;
+    const ordinal = message.toLowerCase().match(/\b(?:add|order|pick|choose|select)\s+(?:(\d{1,2})\s+of\s+)?(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|number\s*[1-4]|#?[1-4])(?:\s+(?:one|option))?[\s.!]*(?:please)?$/);
+    // "The first one" is looked up in the list the user was shown, not guessed by a model.
+    const picksFromList = ordinal !== null && (state.last_candidates?.length ?? 0) > 0;
+    const serverTurn = Boolean(reply) || placeGrant !== null || picksFromList;
 
     const addItems = intent.edits.filter((e) => e.op === 'add').flatMap((e) => e.items);
     const ruleConflict =
@@ -1749,6 +1780,8 @@ export async function runGenieAgent(params: {
           const off = (intent.minSpice !== null && i.spice_level < intent.minSpice) || (intent.maxSpice !== null && i.spice_level > intent.maxSpice);
           if (off && addedIds.has(i.dish_id)) notes.push(`**${i.name}** is spice ${i.spice_level}/5, not the level you asked for.`);
         }
+        const offered = dishesOffered(turn.reply, [...seenDishes.values()]);
+        if (offered.length > 0 || !changedCart) rememberCandidates(offered);
         if (changedCart) state.last_requested_quantity = null;
         else if (addItems.length > 0) {
           const quantity = addItems.length === 1 ? addItems[0].quantity : null;
@@ -1838,7 +1871,6 @@ export async function runGenieAgent(params: {
       // 1. Track order
       // One forbidden dish gets the full explanation below; among several, each is handled on its own.
       const onlyForbidden = ruleConflict && addItems.length <= 1 && intent.edits.every((e) => e.op !== 'remove');
-      const ordinal = message.toLowerCase().match(/\b(?:add|order|pick|choose|select)\s+(?:(\d{1,2})\s+of\s+)?(?:the\s+)?(first|second|third|fourth|1st|2nd|3rd|4th|number\s*[1-4]|#?[1-4])(?:\s+(?:one|option))?[\s.!]*(?:please)?$/);
       const isSwap = intent.isSwap && !intent.edits.some((e) => e.op === 'set');
 
       if (intent.isTrack) {
