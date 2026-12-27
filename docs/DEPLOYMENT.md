@@ -19,7 +19,7 @@ Twiggy is one Node process that serves the website, the API and the MCP endpoint
 
 The file passes Render's published schema, and its build and start commands were run in a clean Node 22 container with the same settings: both the MCP checks and a restart with saved orders passed. The blueprint with its disk has not been deployed to Render itself.
 
-**Free plan, as used by the demo:** create a web service by hand with the same build command, start command and health check path, and set `NODE_VERSION=22`, `NODE_ENV=production` and `TRUST_PROXY=1`. The free plan has no disk, so every sleep, restart or deploy erases accounts, orders and tokens. On 27 December 2026 the MCP checks, the Trust Lab and a browser order passed on the demo.
+**Free plan, as used by the demo:** create a web service by hand with the same build command, start command and health check path, and set `NODE_VERSION=22`, `NODE_ENV=production` and `TRUST_PROXY=1`. For live replies the demo also sets `GEMINI_API_KEY`, `GEMINI_MODEL=gemini-3.5-flash-lite` and `LLM_RETRY_MAX_WAIT_MS=20000`. The free plan has no disk, so every sleep, restart or deploy erases accounts, orders and tokens. On 27 December 2026 the MCP checks, the Trust Lab and a browser order passed on the demo.
 
 ## Option B: Docker
 

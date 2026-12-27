@@ -8,7 +8,7 @@
 
 **Live demo:** [twiggy-ctf8.onrender.com](https://twiggy-ctf8.onrender.com) · MCP endpoint: `https://twiggy-ctf8.onrender.com/mcp`
 
-The demo runs on Render's free plan. It sleeps after 15 minutes without visitors, so the first visit can take a minute, and each sleep or redeploy erases accounts, orders and tokens. Genie answers there with the built-in planner, without a live model.
+The demo runs on Render's free plan. It sleeps after 15 minutes without visitors, so the first visit can take a minute, and each sleep or redeploy erases accounts, orders and tokens. Genie answers there with Gemini 3.5 Flash-Lite. The free quota is 15 model requests a minute for all visitors together, about 3 or 4 questions; beyond that the built-in planner answers.
 
 > See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, and how the agent decides to ask or act.
 > **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** covers hosting, and **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** maps each requirement of the [problem statement](./docs/PROBLEM_STATEMENT.md) to its code and test, with known limits.
@@ -226,7 +226,7 @@ In all six live failures the model did not finish, and the built-in planner answ
 
 Cases that failed were run again after fixes; the table shows the latest run of each case.
 
-Some live cases ran on earlier commits, because fixes were made in between. Gemini, OpenRouter and OpenAI have only been tested with a scripted stand-in, not with real models. Every reply is in `evals/results.json`.
+Some live cases ran on earlier commits, because fixes were made in between. `gemini-3.5-flash-lite`, which the live demo uses, has only had a short trial on 27 December 2026, which is not in the table: 8 different cases ran to the end and passed, and others were cut off by the free quota. OpenRouter and OpenAI have only been tested with a scripted stand-in. Every reply is in `evals/results.json`.
 
 Tested adversarial cases:
 - Unauthenticated `/mcp` → `401`, unauthenticated `GET /api/cart` → `401`
