@@ -150,6 +150,20 @@ async function genieDishes(srv: Server): Promise<void> {
     await u.chat('add one masala dosa');
     assert.equal((await u.chat('don’t order it')).placed_order_id, null);
   });
+  await check('Genie: "make it two", then "swap the paneer for something less spicy"', async () => {
+    const u = await User.create(srv, { city: 'Pune', allergens: [] });
+    await u.chat('add kadai paneer');
+    await u.chat('make it two');
+    assert.match((await lines(u)).join(), /^2x Kadai Paneer/);
+    const r = await u.chat('swap the paneer for something less spicy');
+    const [line, ...others] = await lines(u);
+    assert.match(line, /^2x /);
+    assert.equal(others.length, 0);
+    assert.doesNotMatch(line, /Paneer/);
+    const [, before, after] = r.reply.match(/spice (\d)\/5.*?spice (\d)\/5/)!;
+    assert.ok(Number(after) < Number(before));
+    assert.deepEqual([r.awaiting_confirmation, r.placed_order_id], [true, null]);
+  });
   await check('Genie: declared nuts block peanut and tree nut dishes for the rest of the chat', async () => {
     const u = await User.create(srv);
     await u.chat('no nuts please, show the menu');

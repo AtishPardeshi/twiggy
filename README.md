@@ -7,7 +7,7 @@
 3. **Genie Web App** (`React 19` + `Vite` + `Tailwind CSS v4`) — streaming SSE chat that **dogfoods the real `/mcp` endpoint**, collapsible tool-call trace, live cart & guardrail checklist, real-time SSE order tracker, profile/auth & MCP config dialogs, voice I/O, Hinglish support, preference memory, and shareable group orders (`/group/:code`).
 
 > See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, and how the agent decides to ask or act.
-> **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** covers hosting, and **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** maps each requirement to its code and test, with known limits.
+> **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** covers hosting, and **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** maps each requirement of the [problem statement](./docs/PROBLEM_STATEMENT.md) to its code and test, with known limits.
 
 ---
 
@@ -94,10 +94,10 @@ Accepted `diet` values: `"veg"` | `"jain"` | `"eggetarian"` | `"nonveg"`.
 | Client | How to connect | Tested |
 | :--- | :--- | :--- |
 | Claude Code | `claude mcp add --transport http twiggy <URL>/mcp --header "Authorization: Bearer <TOKEN>"` | Connects (2.1.310); a wrong token is reported as 401 |
-| MCP Inspector | `npx @modelcontextprotocol/inspector --cli <URL>/mcp --transport http --header "Authorization: Bearer <TOKEN>" --method tools/list` | Lists the tools (2.21.0) |
+| MCP Inspector | `npx @modelcontextprotocol/inspector --cli <URL>/mcp --transport http --header "Authorization: Bearer <TOKEN>" --method tools/list` | Full order: search, menu, cart, preview, place, track, cancel; a forged id and a blocked allergen are refused (2.21.0) |
 | Official TypeScript SDK | `StreamableHTTPClientTransport` with an `Authorization` header | Full order flow, in every test suite |
 | Any client that only starts local programs, such as Claude Desktop | The `mcp-remote` bridge, configured as below | Full order flow through the bridge; Claude Desktop itself not tested |
-| Cursor | `url` and `headers` in `~/.cursor/mcp.json`, as below | Not tested |
+| Cursor | `url` and `headers` in `~/.cursor/mcp.json`, as below | Its command-line client connects and lists all 12 tools (2026.12.23); the desktop app not tested |
 
 Claude Desktop's config file does not accept a `url`, so it needs the bridge:
 

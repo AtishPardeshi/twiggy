@@ -1,6 +1,6 @@
 # Requirements checklist
 
-**This is not the problem statement.** The original text of the challenge is not in this repository, so it is not quoted here. The list below was put together from the requirement ids in the README, the dataset's own notes (`data/twiggy_genie_v1/README.md`) and the project brief. The owner should add the original text as `docs/PROBLEM_STATEMENT.md` and compare it with this list before submitting.
+This list maps the [problem statement](PROBLEM_STATEMENT.md) to the code and its checks. Where the two differ, the problem statement counts.
 
 "Checked by" names the automated check. `safety` is `npm run test:safety`, `rules` is `npm run test:rules`, `mcp` is `npm run test:mcp`, `eval` is `npm run eval`.
 
