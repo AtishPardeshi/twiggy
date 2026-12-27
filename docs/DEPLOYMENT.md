@@ -1,6 +1,6 @@
 # Deploying Twiggy
 
-Twiggy is one Node process that serves the website, the API and the MCP endpoint from the same port, and keeps its data in one SQLite file. No URL is published yet: these are the steps to create one.
+Twiggy is one Node process that serves the website, the API and the MCP endpoint from the same port, and keeps its data in one SQLite file. A demo runs at <https://twiggy-ctf8.onrender.com> on Render's free plan.
 
 ## What the host must provide
 
@@ -17,7 +17,9 @@ Twiggy is one Node process that serves the website, the API and the MCP endpoint
 2. Enter values for the settings marked as secret (see the table below), or leave them empty.
 3. Deploy, then run the checks under [After deploying](#after-deploying).
 
-The file passes Render's published schema, and its build and start commands were run in a clean Node 22 container with the same settings: both the MCP checks and a restart with saved orders passed. It has not been deployed to Render itself.
+The file passes Render's published schema, and its build and start commands were run in a clean Node 22 container with the same settings: both the MCP checks and a restart with saved orders passed. The blueprint with its disk has not been deployed to Render itself.
+
+**Free plan, as used by the demo:** create a web service by hand with the same build command, start command and health check path, and set `NODE_VERSION=22`, `NODE_ENV=production` and `TRUST_PROXY=1`. The free plan has no disk, so every sleep, restart or deploy erases accounts, orders and tokens. On 27 December 2026 the MCP checks, the Trust Lab and a browser order passed on the demo.
 
 ## Option B: Docker
 

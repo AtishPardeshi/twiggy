@@ -6,6 +6,10 @@
 2. **Twiggy Remote MCP Server** (`/mcp`, Streamable HTTP + Bearer auth) — built with the official `@modelcontextprotocol/sdk` and Zod schemas, exposing all 8 required tools (plus 4 multi-turn/memory helpers) with **code-enforced guardrails**.
 3. **Genie Web App** (`React 19` + `Vite` + `Tailwind CSS v4`) — streaming SSE chat that **dogfoods the real `/mcp` endpoint**, collapsible tool-call trace, live cart & guardrail checklist, real-time SSE order tracker, profile/auth & MCP config dialogs, voice I/O, Hinglish support, preference memory, and shareable group orders (`/group/:code`).
 
+**Live demo:** [twiggy-ctf8.onrender.com](https://twiggy-ctf8.onrender.com) · MCP endpoint: `https://twiggy-ctf8.onrender.com/mcp`
+
+The demo runs on Render's free plan. It sleeps after 15 minutes without visitors, so the first visit can take a minute, and each sleep or redeploy erases accounts, orders and tokens. Genie answers there with the built-in planner, without a live model.
+
 > See **[ARCHITECTURE.md](./ARCHITECTURE.md)** for the full system & ER diagrams, why `confirmation_id` lives in code, and how the agent decides to ask or act.
 > **[docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md)** covers hosting, and **[docs/REQUIREMENTS.md](./docs/REQUIREMENTS.md)** maps each requirement of the [problem statement](./docs/PROBLEM_STATEMENT.md) to its code and test, with known limits.
 
