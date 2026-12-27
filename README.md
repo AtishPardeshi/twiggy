@@ -195,6 +195,8 @@ npm run test:mcp     # MCP contract and adversarial checks
 npm run eval         # the 40 published intents and 8 conversations, through /api/chat
 ```
 
+GitHub Actions ([`.github/workflows/ci.yml`](./.github/workflows/ci.yml)) runs all of these, the eight Trust Lab attacks and a Docker build on every pull request. It uses the built-in planner, so it needs no API key.
+
 `npm run eval` judges each case by the cart, the orders and the reply, not by what the agent reports about itself. With a live model configured, a case counts only if the model answered every turn: turns the local planner took over are listed as not executed. `npm run eval -- --resume` continues a run that hit a provider's quota.
 
 ### Results

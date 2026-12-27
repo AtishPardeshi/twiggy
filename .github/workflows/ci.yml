@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main, 'feat/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event_name }}-${{ github.ref }}
+  cancel-in-progress: true
+
+# No secrets are used. Without a model key, Genie answers with its built-in planner, so nothing here calls a paid service.
+jobs:
+  test:
+    name: Types, build and tests
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      EVAL_BASE_URL: http://127.0.0.1:3000
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22 # same as the Dockerfile
+          cache: npm
+      - run: npm ci
+      - name: Typecheck
+        run: npm run typecheck
+      - name: Production build
+        run: npm run build
+      - name: Order safety
+        run: npm run test:safety
+      - name: Commerce rules
+        run: npm run test:rules
+      - name: Start the production server
+        env:
+          NODE_ENV: production
+          DATABASE_PATH: ${{ runner.temp }}/twiggy-ci.db
+          FAST_STREAM: '1'
+        run: |
+          node dist-server/index.js > "$RUNNER_TEMP/server.log" 2>&1 &
+          curl -sf --retry 30 --retry-delay 1 --retry-all-errors "$EVAL_BASE_URL/api/health" | jq -e '.agent.live == false'
+      - name: MCP contract and attacks
+        run: npm run test:mcp
+      - name: Trust Lab
+        run: |
+          curl -sf --max-time 60 -X POST -H 'Content-Type: application/json' -d '{}' "$EVAL_BASE_URL/api/security/redteam" > "$RUNNER_TEMP/trust-lab.json"
+          jq -r '.results[] | "\(if .blocked then "BLOCKED" else "NOT BLOCKED" end)  \(.title)  \(.actual_code)"' "$RUNNER_TEMP/trust-lab.json"
+          jq -e '.total == 8 and .blocked == 8 and ([.results[] | select(.blocked)] | length) == 8' "$RUNNER_TEMP/trust-lab.json"
+      - name: Built-in planner evaluation
+        run: npm run eval
+      - name: Server log
+        if: failure()
+        run: cat "$RUNNER_TEMP/server.log" || true
+
+  docker:
+    name: Docker image
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Build, start and wait until healthy
+        run: docker compose up --build --detach --wait --wait-timeout 120
+      - name: Website answers, and MCP refuses a request without a token
+        run: |
+          curl -sf http://127.0.0.1:3000/ > /dev/null
+          code=$(curl -s -o /dev/null -w '%{http_code}' -X POST http://127.0.0.1:3000/mcp)
+          echo "POST /mcp without a token: $code"
+          test "$code" = 401
+      - name: Accounts survive replacing the container
+        run: |
+          token=$(curl -sf -X POST -H 'Content-Type: application/json' -d '{"diet":"veg","city":"Pune","budget":500}' http://127.0.0.1:3000/api/eval/token | jq -r .token)
+          docker compose down
+          docker compose up --detach --wait --wait-timeout 120
+          curl -sf -H "Authorization: Bearer $token" http://127.0.0.1:3000/api/cart > /dev/null
+      - name: Container log
+        if: failure()
+        run: docker compose logs
