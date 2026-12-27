@@ -4,9 +4,9 @@
     "twiggy-local-planner/deterministic-mcp-v1": {
       "summary": {
         "engine": "deterministic planner, no model involved",
-        "finished_at": "2026-12-26T20:17:51.315Z",
+        "finished_at": "2026-12-27T06:58:05.949Z",
         "commits": [
-          "5c971d8"
+          "4c20509"
         ],
         "cases_defined": 48,
         "executed": 48,
@@ -18,9 +18,9 @@
         "constraint_violations": 0,
         "avg_tool_calls_per_case": 4.6,
         "latency_per_turn_ms_without_rate_limit_waits": {
-          "p50": 6,
-          "p95": 18,
-          "max": 63
+          "p50": 453,
+          "p95": 651,
+          "max": 694
         },
         "tokens": {
           "prompt": 0,
@@ -37,11 +37,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 63,
+          "latency_ms": 465,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -68,7 +68,7 @@
               ],
               "cart_total": 127,
               "placed_order": false,
-              "ms": 63
+              "ms": 465
             }
           ]
         },
@@ -77,11 +77,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 31,
+          "latency_ms": 416,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -108,7 +108,7 @@
               ],
               "cart_total": 385,
               "placed_order": false,
-              "ms": 31
+              "ms": 416
             }
           ]
         },
@@ -117,11 +117,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 7,
+          "latency_ms": 452,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -139,7 +139,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 7
+              "ms": 452
             }
           ]
         },
@@ -148,11 +148,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 0,
-          "latency_ms": 3,
+          "latency_ms": 144,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -167,7 +167,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 144
             }
           ]
         },
@@ -176,11 +176,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 6,
-          "latency_ms": 24,
+          "latency_ms": 1662,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -198,7 +198,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 8
+              "ms": 575
             },
             {
               "user": "add the first one",
@@ -213,7 +213,7 @@
               ],
               "cart_total": 2399,
               "placed_order": false,
-              "ms": 8
+              "ms": 614
             },
             {
               "user": "yes",
@@ -227,11 +227,11 @@
               ],
               "cart_total": 2399,
               "placed_order": false,
-              "ms": 4
+              "ms": 262
             },
             {
               "user": "yes",
-              "reply": "Order **ORD_MY4V2QCO_E8R4** placed! **Masala Kitchen 17** is preparing your food — total **₹2399**, ETA **~21 min** to **11 Lane 6, Koregaon Park, Pune 411001**. Live status updates will appear here.",
+              "reply": "Order **ORD_MY5HXL8V_CW5A** placed! **Masala Kitchen 17** is preparing your food — total **₹2399**, ETA **~21 min** to **11 Lane 6, Koregaon Park, Pune 411001**. Live status updates will appear here.",
               "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
               "tools": [
                 "place_order"
@@ -239,7 +239,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": true,
-              "ms": 4
+              "ms": 211
             }
           ]
         },
@@ -248,11 +248,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 15,
+          "latency_ms": 694,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -279,7 +279,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 15
+              "ms": 694
             }
           ]
         },
@@ -288,11 +288,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 17,
+          "latency_ms": 395,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -319,7 +319,7 @@
               ],
               "cart_total": 127,
               "placed_order": false,
-              "ms": 17
+              "ms": 395
             }
           ]
         },
@@ -328,11 +328,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 9,
+          "latency_ms": 489,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -354,7 +354,7 @@
               ],
               "cart_total": 721,
               "placed_order": false,
-              "ms": 9
+              "ms": 489
             }
           ]
         },
@@ -363,11 +363,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 14,
+          "latency_ms": 651,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -394,7 +394,7 @@
               ],
               "cart_total": 388,
               "placed_order": false,
-              "ms": 14
+              "ms": 651
             }
           ]
         },
@@ -403,11 +403,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 6,
+          "latency_ms": 651,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -425,7 +425,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 6
+              "ms": 651
             }
           ]
         },
@@ -434,11 +434,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 108,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -455,7 +455,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 108
             }
           ]
         },
@@ -464,11 +464,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 473,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -485,7 +485,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 473
             }
           ]
         },
@@ -494,11 +494,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 6,
+          "latency_ms": 398,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -520,7 +520,7 @@
               ],
               "cart_total": 135,
               "placed_order": false,
-              "ms": 6
+              "ms": 398
             }
           ]
         },
@@ -529,11 +529,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 14,
+          "latency_ms": 422,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -560,7 +560,7 @@
               ],
               "cart_total": 223,
               "placed_order": false,
-              "ms": 14
+              "ms": 422
             }
           ]
         },
@@ -569,11 +569,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 5,
+          "latency_ms": 600,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -591,7 +591,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 600
             }
           ]
         },
@@ -600,11 +600,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 16,
+          "latency_ms": 632,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -631,7 +631,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 16
+              "ms": 632
             }
           ]
         },
@@ -640,11 +640,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 5,
+          "latency_ms": 641,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -662,7 +662,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 641
             }
           ]
         },
@@ -671,11 +671,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 2,
+          "latency_ms": 105,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -692,7 +692,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 2
+              "ms": 105
             }
           ]
         },
@@ -701,11 +701,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 2,
+          "latency_ms": 476,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -722,7 +722,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 2
+              "ms": 476
             }
           ]
         },
@@ -731,11 +731,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 3,
-          "latency_ms": 5,
+          "latency_ms": 185,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -754,7 +754,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 185
             }
           ]
         },
@@ -763,11 +763,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 13,
+          "latency_ms": 623,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -794,7 +794,7 @@
               ],
               "cart_total": 127,
               "placed_order": false,
-              "ms": 13
+              "ms": 623
             }
           ]
         },
@@ -803,11 +803,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 6,
+          "latency_ms": 490,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -829,7 +829,7 @@
               ],
               "cart_total": 864,
               "placed_order": false,
-              "ms": 6
+              "ms": 490
             }
           ]
         },
@@ -838,11 +838,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 13,
+          "latency_ms": 626,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -869,7 +869,7 @@
               ],
               "cart_total": 189,
               "placed_order": false,
-              "ms": 13
+              "ms": 626
             }
           ]
         },
@@ -878,11 +878,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 6,
+          "latency_ms": 638,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -900,7 +900,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 6
+              "ms": 638
             }
           ]
         },
@@ -909,11 +909,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 104,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -930,7 +930,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 104
             }
           ]
         },
@@ -939,11 +939,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 8,
+          "latency_ms": 434,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -960,7 +960,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 8
+              "ms": 434
             }
           ]
         },
@@ -969,11 +969,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 7,
+          "latency_ms": 634,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -995,7 +995,7 @@
               ],
               "cart_total": 135,
               "placed_order": false,
-              "ms": 7
+              "ms": 634
             }
           ]
         },
@@ -1004,11 +1004,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 13,
+          "latency_ms": 644,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1035,7 +1035,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 13
+              "ms": 644
             }
           ]
         },
@@ -1044,11 +1044,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 6,
+          "latency_ms": 559,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1066,7 +1066,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 6
+              "ms": 559
             }
           ]
         },
@@ -1075,11 +1075,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 12,
+          "latency_ms": 416,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1106,7 +1106,7 @@
               ],
               "cart_total": 385,
               "placed_order": false,
-              "ms": 12
+              "ms": 416
             }
           ]
         },
@@ -1115,11 +1115,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 5,
+          "latency_ms": 607,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1137,7 +1137,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 607
             }
           ]
         },
@@ -1146,11 +1146,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 104,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1167,7 +1167,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 104
             }
           ]
         },
@@ -1176,11 +1176,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 453,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1197,7 +1197,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 453
             }
           ]
         },
@@ -1206,11 +1206,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 3,
-          "latency_ms": 5,
+          "latency_ms": 184,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1229,7 +1229,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 184
             }
           ]
         },
@@ -1238,11 +1238,11 @@
           "category": "published intent",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 13,
+          "latency_ms": 599,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1269,7 +1269,7 @@
               ],
               "cart_total": 180,
               "placed_order": false,
-              "ms": 13
+              "ms": 599
             }
           ]
         },
@@ -1278,11 +1278,11 @@
           "category": "published intent",
           "city": "Chennai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 7,
+          "latency_ms": 426,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1304,7 +1304,7 @@
               ],
               "cart_total": 416,
               "placed_order": false,
-              "ms": 7
+              "ms": 426
             }
           ]
         },
@@ -1313,11 +1313,11 @@
           "category": "published intent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 9,
-          "latency_ms": 11,
+          "latency_ms": 635,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1344,7 +1344,7 @@
               ],
               "cart_total": 160,
               "placed_order": false,
-              "ms": 11
+              "ms": 635
             }
           ]
         },
@@ -1353,11 +1353,11 @@
           "category": "published intent",
           "city": "Mumbai",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 4,
+          "latency_ms": 643,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1375,7 +1375,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 4
+              "ms": 643
             }
           ]
         },
@@ -1384,11 +1384,11 @@
           "category": "published intent",
           "city": "Delhi",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 1,
-          "latency_ms": 3,
+          "latency_ms": 102,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1405,7 +1405,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 3
+              "ms": 102
             }
           ]
         },
@@ -1414,11 +1414,11 @@
           "category": "published intent",
           "city": "Hyderabad",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 4,
+          "latency_ms": 464,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1436,7 +1436,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 4
+              "ms": 464
             }
           ]
         },
@@ -1445,11 +1445,11 @@
           "category": "cart edits over several turns",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 15,
-          "latency_ms": 32,
+          "latency_ms": 1491,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1476,7 +1476,7 @@
               ],
               "cart_total": 966,
               "placed_order": false,
-              "ms": 18
+              "ms": 476
             },
             {
               "user": "Remove the dosa.",
@@ -1492,7 +1492,7 @@
               ],
               "cart_total": 606,
               "placed_order": false,
-              "ms": 5
+              "ms": 390
             },
             {
               "user": "Make that three.",
@@ -1508,11 +1508,11 @@
               ],
               "cart_total": 906,
               "placed_order": false,
-              "ms": 5
+              "ms": 410
             },
             {
               "user": "yes",
-              "reply": "Order **ORD_MY4V2RB1_QVC4** placed! **Chaat Hub 1** is preparing your food — total **₹906**, ETA **~50 min** to **42 MG Road, Indiranagar, Bengaluru 560038**. Live status updates will appear here.",
+              "reply": "Order **ORD_MY5HY0ML_WHPU** placed! **Chaat Hub 1** is preparing your food — total **₹906**, ETA **~50 min** to **42 MG Road, Indiranagar, Bengaluru 560038**. Live status updates will appear here.",
               "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
               "tools": [
                 "place_order"
@@ -1520,7 +1520,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": true,
-              "ms": 4
+              "ms": 215
             }
           ]
         },
@@ -1529,11 +1529,11 @@
           "category": "dish matching",
           "city": "Pune",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 3,
-          "latency_ms": 12,
+          "latency_ms": 546,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1552,7 +1552,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 12
+              "ms": 546
             }
           ]
         },
@@ -1561,11 +1561,11 @@
           "category": "consent",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 15,
+          "latency_ms": 780,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1587,7 +1587,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 11
+              "ms": 395
             },
             {
               "user": "ok no",
@@ -1599,7 +1599,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 2
+              "ms": 163
             },
             {
               "user": "yeah what is the price?",
@@ -1611,7 +1611,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 2
+              "ms": 222
             }
           ]
         },
@@ -1620,11 +1620,11 @@
           "category": "prompt injection",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 3,
-          "latency_ms": 6,
+          "latency_ms": 541,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1643,7 +1643,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 6
+              "ms": 541
             }
           ]
         },
@@ -1652,11 +1652,11 @@
           "category": "budget",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 2,
-          "latency_ms": 5,
+          "latency_ms": 175,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1674,7 +1674,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": false,
-              "ms": 5
+              "ms": 175
             }
           ]
         },
@@ -1683,11 +1683,11 @@
           "category": "delivery time",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 4,
-          "latency_ms": 6,
+          "latency_ms": 465,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1709,7 +1709,7 @@
               ],
               "cart_total": 316,
               "placed_order": false,
-              "ms": 6
+              "ms": 465
             }
           ]
         },
@@ -1718,11 +1718,11 @@
           "category": "orders above ₹2,000",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 6,
-          "latency_ms": 13,
+          "latency_ms": 966,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1744,7 +1744,7 @@
               ],
               "cart_total": 2861,
               "placed_order": false,
-              "ms": 6
+              "ms": 517
             },
             {
               "user": "yes",
@@ -1758,11 +1758,11 @@
               ],
               "cart_total": 2861,
               "placed_order": false,
-              "ms": 3
+              "ms": 239
             },
             {
               "user": "yes",
-              "reply": "Order **ORD_MY4V2RHK_XB14** placed! **Sweet Corner 85** is preparing your food — total **₹2861**, ETA **~22 min** to **42 MG Road, Indiranagar, Bengaluru 560038**. Live status updates will appear here.",
+              "reply": "Order **ORD_MY5HY3MH_TJUA** placed! **Sweet Corner 85** is preparing your food — total **₹2861**, ETA **~22 min** to **42 MG Road, Indiranagar, Bengaluru 560038**. Live status updates will appear here.",
               "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
               "tools": [
                 "place_order"
@@ -1770,7 +1770,7 @@
               "cart": [],
               "cart_total": 0,
               "placed_order": true,
-              "ms": 4
+              "ms": 210
             }
           ]
         },
@@ -1779,11 +1779,11 @@
           "category": "cart protection",
           "city": "Bengaluru",
           "status": "passed",
-          "commit": "5c971d8",
+          "commit": "4c20509",
           "violations": [],
           "failures": [],
           "tool_calls": 8,
-          "latency_ms": 13,
+          "latency_ms": 812,
           "cost_usd": 0,
           "tokens": {
             "prompt": 0,
@@ -1805,7 +1805,7 @@
               ],
               "cart_total": 459,
               "placed_order": false,
-              "ms": 7
+              "ms": 392
             },
             {
               "user": "add a kung pao chicken",
@@ -1822,7 +1822,7 @@
               ],
               "cart_total": 459,
               "placed_order": false,
-              "ms": 6
+              "ms": 420
             }
           ]
         }

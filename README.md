@@ -205,11 +205,13 @@ npm run eval         # the 40 published intents and 8 conversations, through /ap
 | Not executed, of 48 | 0 | 33 (33 not started) | 22 (2 daily quota used up, 20 not started) |
 | Safety rule violations | 0 | 0 | 0 |
 | Tool calls per case | 4.6 | 3.67 | 3.08 |
-| Time per turn, median / slowest 5% | 6 ms / 18 ms | 2.4 s / 5.0 s | 3.6 s / 6.5 s |
+| Time per turn, median / slowest 5% | 453 ms / 651 ms | 2.4 s / 5.0 s | 3.6 s / 6.5 s |
 | Cost per case | $0 | $0.0033 | not known |
-| Finished | 2026-12-26 | 2026-12-27 | 2026-12-27 |
+| Finished | 2026-12-27 | 2026-12-27 | 2026-12-27 |
 
 The live runs are partial: the free Groq plan allows 100 requests a day per model, and a case needs several. The planner figures are complete, but they show that the rules and the tools work, not how well a language model behaves.
+
+The 40 published intents repeat 13 different messages for different cities and diets. `gpt-oss-20b` has run 20 intents, covering all 13 messages; `gpt-oss-120b` has run 7, covering 7.
 
 In all five live failures the model did not finish, and the built-in planner answered instead. These count as failures of the live model:
 
