@@ -452,7 +452,7 @@ export function getActiveProviderInfo(): { provider: string; model: string; live
   if (process.env.GEMINI_API_KEY) {
     return {
       provider: 'gemini',
-      model: process.env.GEMINI_MODEL || 'gemini-2.5-flash',
+      model: process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite',
       live: true,
     };
   }
@@ -623,10 +623,10 @@ async function postLlm(
       signal: AbortSignal.timeout(LLM_TIMEOUT_MS),
     });
     if (resp.ok) return { json: await resp.json() };
-    const detail = await describeLlmHttpError(resp, apiKey);
+    const { detail, retryAfter } = await describeLlmHttpError(resp, apiKey);
     console.error(`[agent] ${label} HTTP ${resp.status}${detail}`);
     if (resp.status === 429) {
-      const seconds = Number(resp.headers.get('retry-after'));
+      const seconds = Number(resp.headers.get('retry-after')) || retryAfter;
       // A little extra, and never zero, so a limit that is just about to pass is not hammered.
       const waitMs = seconds > 0 ? seconds * 1000 + 250 : Infinity;
       if (waited.ms + waitMs > LLM_RETRY_MAX_WAIT_MS) return { failure: 'rate_limited' };
@@ -1077,14 +1077,27 @@ function scrubSecret(text: string, secret?: string): string {
   return out;
 }
 
-async function describeLlmHttpError(resp: Response, secret: string): Promise<string> {
+/** `retryAfter` is the wait in seconds that Gemini puts in the body instead of a header; 0 if there is none worth waiting for. */
+async function describeLlmHttpError(resp: Response, secret: string): Promise<{ detail: string; retryAfter: number }> {
   try {
-    const { error } = (await resp.json()) as { error?: { status?: string; code?: string | number; message?: string } };
+    const { error } = (await resp.json()) as {
+      error?: {
+        status?: string;
+        code?: string | number;
+        message?: string;
+        details?: Array<{ retryDelay?: string; violations?: Array<{ quotaId?: string }> }>;
+      };
+    };
+    const details = Array.isArray(error?.details) ? error.details : [];
+    // Gemini names a short delay even when the quota of the whole day is gone.
+    const dayIsOver = details.some((d) => d.violations?.some((v) => /PerDay/i.test(v.quotaId ?? '')));
+    const retryAfter = dayIsOver ? 0 : parseFloat(details.find((d) => d.retryDelay)?.retryDelay ?? '') || 0;
     const status = String(error?.status ?? error?.code ?? '');
     const message = String(error?.message ?? '');
-    return `${status ? ` (${scrubSecret(status, secret).slice(0, 64)})` : ''}${message ? `: ${scrubSecret(message, secret).slice(0, 240)}` : ''}`;
+    const detail = `${status ? ` (${scrubSecret(status, secret).slice(0, 64)})` : ''}${message ? `: ${scrubSecret(message, secret).slice(0, 240)}` : ''}`;
+    return { detail, retryAfter };
   } catch {
-    return ''; // not a JSON error body
+    return { detail: '', retryAfter: 0 }; // not a JSON error body
   }
 }
 

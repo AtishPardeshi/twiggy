@@ -12,6 +12,7 @@ const PRICES: Record<string, Price> = {
   // console.groq.com/docs/model/openai/gpt-oss-120b, checked December 2026
   'groq/openai/gpt-oss-120b': { input: 0.33, cachedInput: 0.17, output: 0.71 },
   // aistudio.google.com/docs/pricing, checked December 2026
+  'gemini/gemini-3.5-flash-lite': { input: 0.3, output: 2.5 },
   'gemini/gemini-2.5-flash-lite': { input: 0.1, output: 0.4 },
 };
 
