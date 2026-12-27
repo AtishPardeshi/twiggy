@@ -450,6 +450,13 @@ async function liveModel(srv: Server): Promise<void> {
     const quota = await u.chat('scenario-quota');
     assert.deepEqual([quota.provider, quota.llm_fallback_reason], ['twiggy-local-planner', 'rate_limited']);
   });
+  await check('Live model: a delay given in the body, as Gemini does, is waited out, but not for a daily quota', async () => {
+    const u = await User.create(srv);
+    const hint = await u.chat('scenario-hint');
+    assert.deepEqual([hint.provider, hint.llm_fallback_reason, hint.llm_wait_ms > 0], ['openai', undefined, true]);
+    const day = await u.chat('scenario-day');
+    assert.deepEqual([day.provider, day.llm_fallback_reason, day.llm_wait_ms || 0], ['twiggy-local-planner', 'rate_limited', 0]);
+  });
   await check('Live model: asked for a named dish, it may not answer with a question that offers nothing', async () => {
     const u = await User.create(srv);
     const r = await u.chat('scenario-stall, one masala dosa');

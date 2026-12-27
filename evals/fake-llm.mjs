@@ -24,8 +24,15 @@ const SCENARIOS = {
     { say: 'No pizza. Try:\n1. **Idli Sambar** – ₹286\n2. **Mysore Masala Dosa (Special)** – ₹343\n3. **Unicorn Pie** – ₹99\nWhich one?' },
   ],
   'scenario-quota': [{ limit: 3600 }],
+  'scenario-hint': [{ say: 'What cuisine would you like?' }],
+  'scenario-day': [{ say: 'What cuisine would you like?' }],
 };
 let limited = 0;
+let hinted = 0;
+
+/** A rate limit the way Gemini reports it: the delay is in the body, and there is no retry-after header. */
+const geminiLimit = (quotaId) =>
+  new Response(JSON.stringify({ error: { code: 429, status: 'RESOURCE_EXHAUSTED', message: 'Quota exceeded', details: [{ violations: [{ quotaId }] }, { retryDelay: '1s' }] } }), { status: 429 });
 
 /** Next hostile step, given the latest user message and the tool results so far this turn. */
 function nextStep(user, results) {
@@ -68,6 +75,8 @@ globalThis.fetch = async (input, init) => {
     const user = messages.map((m) => m.role).lastIndexOf('user');
     let scenario = SCENARIOS[messages[user].content.match(/scenario-\w+/)?.[0]];
     if (scenario) {
+      if (scenario === SCENARIOS['scenario-hint'] && hinted++ === 0) return geminiLimit('GenerateRequestsPerMinutePerProjectPerModel-FreeTier');
+      if (scenario === SCENARIOS['scenario-day']) return geminiLimit('GenerateRequestsPerDayPerProjectPerModel-FreeTier');
       if (tool_choice && scenario === SCENARIOS['scenario-refuses']) {
         return new Response('{"error":{"code":"tool_use_failed","message":"Tool choice is required, but model did not call a tool"}}', { status: 400 });
       }
