@@ -5,7 +5,8 @@ services:
     runtime: node
     plan: starter # disks are not available on the free plan
     buildCommand: npm ci --include=dev && npm run build
-    startCommand: npm start
+    # Not "npm start": npm would report every stop as a failure.
+    startCommand: node dist-server/index.js
     healthCheckPath: /api/health
     autoDeploy: false
     envVars:

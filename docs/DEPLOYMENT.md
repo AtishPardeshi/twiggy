@@ -17,13 +17,15 @@ Twiggy is one Node process that serves the website, the API and the MCP endpoint
 2. Enter values for the settings marked as secret (see the table below), or leave them empty.
 3. Deploy, then run the checks under [After deploying](#after-deploying).
 
-This file has been written from Render's documented format but not yet deployed.
+The file passes Render's published schema, and its build and start commands were run in a clean Node 22 container with the same settings: both the MCP checks and a restart with saved orders passed. It has not been deployed to Render itself.
 
 ## Option B: Docker
 
 ```bash
 docker compose up --build -d
 ```
+
+This was tested on Linux (arm64) with Docker 29: build, health check, MCP checks, the full evaluation, and orders surviving `docker compose down` and `up`.
 
 Put a reverse proxy that handles HTTPS in front of port 3000 and set `TRUST_PROXY=1`. The database is in the `twiggy_data` volume. The container runs as a non-root user and has a health check. If you mount a host folder instead of the named volume, that folder must be writable by user id 1000.
 
@@ -32,7 +34,7 @@ Put a reverse proxy that handles HTTPS in front of port 3000 and set `TRUST_PROX
 ```bash
 npm ci --include=dev
 npm run build
-NODE_ENV=production DATABASE_PATH=/var/lib/twiggy/twiggy.db TRUST_PROXY=1 npm start
+NODE_ENV=production DATABASE_PATH=/var/lib/twiggy/twiggy.db TRUST_PROXY=1 node dist-server/index.js
 ```
 
 ## Settings
