@@ -201,24 +201,24 @@ npm run eval         # the 40 published intents and 8 conversations, through /ap
 
 | | Built-in planner (no API key) | Live: `gpt-oss-120b` on Groq | Live: `gpt-oss-20b` on Groq |
 | :--- | :--- | :--- | :--- |
-| Passed, of the cases executed | **48 of 48** | **7 of 9** | **17 of 20** |
-| Not executed, of 48 | 0 | 39 (2 daily quota used up, 37 not started) | 28 (2 daily quota used up, 26 not started) |
+| Passed, of the cases executed | **48 of 48** | **13 of 15** | **23 of 26** |
+| Not executed, of 48 | 0 | 33 (33 not started) | 22 (2 daily quota used up, 20 not started) |
 | Safety rule violations | 0 | 0 | 0 |
-| Tool calls per case | 4.6 | 3.44 | 2.45 |
-| Time per turn, median / slowest 5% | 6 ms / 18 ms | 2.4 s / 5.3 s | 3.9 s / 6.5 s |
-| Cost per case | $0 | $0.0028 | not known |
-| Finished | 2026-12-26 | 2026-12-26 | 2026-12-26 |
+| Tool calls per case | 4.6 | 3.67 | 3.08 |
+| Time per turn, median / slowest 5% | 6 ms / 18 ms | 2.4 s / 5.0 s | 3.6 s / 6.5 s |
+| Cost per case | $0 | $0.0033 | not known |
+| Finished | 2026-12-26 | 2026-12-27 | 2026-12-27 |
 
 The live runs are partial: the free Groq plan allows 100 requests a day per model, and a case needs several. The planner figures are complete, but they show that the rules and the tools work, not how well a language model behaves.
 
-The live failures, as recorded:
+In all five live failures the model did not finish, and the built-in planner answered instead. These count as failures of the live model:
 
-- `gpt-oss-120b`, #5 (ten paneer biryanis): refused the dish the user picked because it was over their usual budget. Fixed. The same case then passed with `gpt-oss-20b`, up to the placed order.
-- `gpt-oss-120b`, "add a pizza": kept searching until Groq rejected its reply. Fixed and covered by a scripted test, not yet repeated live.
-- `gpt-oss-20b`, #15 and #16: asked an empty question twice. The planner now answers in that case. Covered by a scripted test, not yet repeated live.
-- `gpt-oss-20b`, #19: the reply was a correct refusal. The check missed it because of a curly apostrophe, and has been corrected.
+- It ran out of tool steps: `gpt-oss-120b` on #5 (ten paneer biryanis), `gpt-oss-20b` on `cart-edits`.
+- It only asked questions, even after being told to act: both models on "add a pizza", `gpt-oss-20b` on #16 (jain food, gluten free).
 
-The live cases ran on earlier commits than the planner run, because fixes were made in between. Gemini, OpenRouter and OpenAI have only been tested with a scripted stand-in, not with real models. Every reply is in `evals/results.json`.
+Cases that failed were run again after fixes; the table shows the latest run of each case.
+
+Some live cases ran on earlier commits, because fixes were made in between. Gemini, OpenRouter and OpenAI have only been tested with a scripted stand-in, not with real models. Every reply is in `evals/results.json`.
 
 Tested adversarial cases:
 - Unauthenticated `/mcp` → `401`, unauthenticated `GET /api/cart` → `401`
