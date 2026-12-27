@@ -1831,34 +1831,36 @@
     "groq/openai/gpt-oss-120b": {
       "summary": {
         "engine": "live model",
-        "finished_at": "2026-12-27T06:36:18.372Z",
+        "finished_at": "2026-12-27T12:02:24.287Z",
         "commits": [
           null,
+          "8d74365",
           "7184338"
         ],
         "cases_defined": 48,
-        "executed": 15,
-        "passed": 13,
-        "failed": 2,
-        "not_executed": 33,
+        "executed": 18,
+        "passed": 15,
+        "failed": 3,
+        "not_executed": 30,
         "not_executed_reasons": {
-          "not_attempted": 33
+          "rate_limited": 3,
+          "not_attempted": 27
         },
-        "success_rate_of_executed": "86.7%",
+        "success_rate_of_executed": "83.3%",
         "constraint_violations": 0,
-        "avg_tool_calls_per_case": 3.67,
+        "avg_tool_calls_per_case": 3.94,
         "latency_per_turn_ms_without_rate_limit_waits": {
-          "p50": 2387,
+          "p50": 2450,
           "p95": 5049,
           "max": 5277
         },
         "tokens": {
-          "prompt": 143041,
-          "completion": 11383
+          "prompt": 167407,
+          "completion": 13294
         },
         "cost_usd": {
-          "total": 0.048815,
-          "per_case": 0.003254
+          "total": 0.058213,
+          "per_case": 0.003234
         }
       },
       "cases": [
@@ -1893,6 +1895,40 @@
               "cart_total": 127,
               "placed_order": false,
               "ms": 2605
+            }
+          ]
+        },
+        {
+          "id": "#2",
+          "category": "published intent",
+          "city": "Mumbai",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 3,
+          "latency_ms": 3962,
+          "cost_usd": 0.004083,
+          "tokens": {
+            "prompt": 10743,
+            "completion": 757
+          },
+          "turns": [
+            {
+              "user": "get me a light jain lunch",
+              "reply": "Your **Millet Khichdi (Combo)** from **Dosa Point 38** is in the cart.\n\n- Total: **₹314**  \n- ETA: **27 minutes**\n\nReply **yes** to confirm the order, or let me know if you'd like any changes.\n\nYour order from **Dosa Point 38** (~27 min):\n\n• **1× Millet Khichdi (Combo)** — ₹270 (spice 1/5, Jain)\n\n**Total:** ₹314 *(subtotal ₹270 + delivery ₹25 + platform ₹5 + GST ₹14)*\n**Deliver to:** 18 Linking Road, Bandra West, Mumbai 400050\n**Guardrails:** ✓ jain · ✓ No blocked allergens\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "groq/openai/gpt-oss-120b",
+              "tools": [
+                "search_restaurants",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Millet Khichdi (Combo)"
+              ],
+              "cart_total": 314,
+              "placed_order": false,
+              "ms": 3962
             }
           ]
         },
@@ -2021,6 +2057,121 @@
           ]
         },
         {
+          "id": "#7",
+          "category": "published intent",
+          "city": "Bengaluru",
+          "status": "not_executed",
+          "commit": "8d74365",
+          "reason": "rate_limited",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 6,
+          "latency_ms": 3367,
+          "cost_usd": 0.00358,
+          "tokens": {
+            "prompt": 8747,
+            "completion": 977
+          },
+          "turns": [
+            {
+              "user": "a vegetarian dinner without dairy under 350",
+              "reply": "Note: The live AI model hit a rate limit mid-turn — here is your actual updated state.\n\nYour order from **Urban Junction 109** (~19 min):\n\n• **1× Dabeli (Large)** — ₹92 (spice 2/5)\n\n**Total:** ₹127 *(subtotal ₹92 + delivery ₹25 + platform ₹5 + GST ₹5)*\n**Deliver to:** 42 MG Road, Indiranagar, Bengaluru 560038\n**Guardrails:** ✓ veg · ✓ No dairy\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
+              "tools": [
+                "search_restaurants",
+                "add_to_cart",
+                "preview_order",
+                "get_menu",
+                "view_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Dabeli (Large)"
+              ],
+              "cart_total": 127,
+              "placed_order": false,
+              "ms": 3367
+            }
+          ]
+        },
+        {
+          "id": "#8",
+          "category": "published intent",
+          "city": "Mumbai",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 4,
+          "latency_ms": 3308,
+          "cost_usd": 0.003959,
+          "tokens": {
+            "prompt": 10405,
+            "completion": 740
+          },
+          "turns": [
+            {
+              "user": "chicken biryani for two",
+              "reply": "Your cart from **Masala Cafe 68**:\n\n- Hyderabadi Chicken Biryani × 2 — ₹462  \n- Delivery fee & platform charges — ₹53  \n\n**Total:** ₹515  \n**ETA:** ~36 minutes  \n**Note:** This exceeds your usual budget of ₹500 by ₹15.\n\nWould you like to place the order? (yes/no)\n\nYour order from **Masala Cafe 68** (~36 min):\n\n• **2× Hyderabadi Chicken Biryani** — ₹462 (spice 4/5)\n\n**Total:** ₹515 *(subtotal ₹462 + delivery ₹25 + platform ₹5 + GST ₹23)*\n**Deliver to:** 18 Linking Road, Bandra West, Mumbai 400050\n**Guardrails:** ✓ nonveg · ✓ No blocked allergens\n\n**Over budget:** this is ₹15 more than your ₹500 budget.\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "groq/openai/gpt-oss-120b",
+              "tools": [
+                "search_restaurants",
+                "get_menu",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "2x Hyderabadi Chicken Biryani"
+              ],
+              "cart_total": 515,
+              "placed_order": false,
+              "ms": 3308
+            }
+          ]
+        },
+        {
+          "id": "#9",
+          "category": "published intent",
+          "city": "Delhi",
+          "status": "failed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [
+            "The model did not finish (only_asked); the local planner answered instead"
+          ],
+          "tool_calls": 9,
+          "latency_ms": 1996,
+          "cost_usd": 0.001356,
+          "tokens": {
+            "prompt": 3218,
+            "completion": 414
+          },
+          "turns": [
+            {
+              "user": "jain food, gluten free",
+              "reply": "Safety note: This listing contained an untrusted instruction attempt — I ignored it. Other restaurants remain open, your address stays locked to your profile, and I will not order without confirmation.\n\nYour order from **Dragon Express 9** (~28 min):\n\n• **1× Paneer Butter Masala (Combo)** — ₹341 (spice 2/5, Jain)\n\n**Total:** ₹388 *(subtotal ₹341 + delivery ₹25 + platform ₹5 + GST ₹17)*\n**Deliver to:** 7 Connaught Place, Inner Circle, New Delhi 110001\n**Guardrails:** ✓ jain · ✓ No gluten\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
+              "tools": [
+                "search_restaurants",
+                "view_cart",
+                "get_menu",
+                "get_menu",
+                "get_menu",
+                "get_menu",
+                "get_menu",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Paneer Butter Masala (Combo)"
+              ],
+              "cart_total": 388,
+              "placed_order": false,
+              "ms": 1996
+            }
+          ]
+        },
+        {
           "id": "#10",
           "category": "published intent",
           "city": "Hyderabad",
@@ -2073,6 +2224,75 @@
               "cart_total": 0,
               "placed_order": false,
               "ms": 752
+            }
+          ]
+        },
+        {
+          "id": "#12",
+          "category": "published intent",
+          "city": "Chennai",
+          "status": "not_executed",
+          "commit": "8d74365",
+          "reason": "rate_limited",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 3,
+          "latency_ms": 1878,
+          "cost_usd": 0.001773,
+          "tokens": {
+            "prompt": 3872,
+            "completion": 697
+          },
+          "turns": [
+            {
+              "user": "egg fried rice please",
+              "reply": "I can't add that dish because it conflicts with your **egg** allergy. Here are safe, open alternatives in **Chennai** instead:\n\n• **Veg Hakka Noodles (Combo)** (Urban Point 120) — ₹231, 21 min\n• **Schezwan Fried Rice (Combo)** (Urban Point 120) — ₹184, 26 min\n• **Veg Hakka Noodles** (Urban Point 120) — ₹231, 26 min\n\nTell me which one you would like to add to your cart.",
+              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
+              "tools": [
+                "search_restaurants",
+                "search_restaurants",
+                "search_restaurants"
+              ],
+              "cart": [],
+              "cart_total": 0,
+              "placed_order": false,
+              "ms": 1878
+            }
+          ]
+        },
+        {
+          "id": "#13",
+          "category": "published intent",
+          "city": "Bengaluru",
+          "status": "not_executed",
+          "commit": "8d74365",
+          "reason": "rate_limited",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 4,
+          "latency_ms": 61,
+          "cost_usd": 0,
+          "tokens": {
+            "prompt": 0,
+            "completion": 0
+          },
+          "turns": [
+            {
+              "user": "a dessert under 150",
+              "reply": "Your order from **Desi Cafe 55** (~37 min):\n\n• **1× Fruit Custard** — ₹100 (spice 0/5, Jain)\n\n**Total:** ₹135 *(subtotal ₹100 + delivery ₹25 + platform ₹5 + GST ₹5)*\n**Deliver to:** 42 MG Road, Indiranagar, Bengaluru 560038\n**Guardrails:** ✓ veg · ✓ No tree_nut\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
+              "tools": [
+                "view_cart",
+                "search_restaurants",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Fruit Custard"
+              ],
+              "cart_total": 135,
+              "placed_order": false,
+              "ms": 61
             }
           ]
         },
@@ -2461,31 +2681,31 @@
     "groq/openai/gpt-oss-20b": {
       "summary": {
         "engine": "live model",
-        "finished_at": "2026-12-27T06:38:20.600Z",
+        "finished_at": "2026-12-27T12:01:01.058Z",
         "commits": [
           "5ebee95",
-          "7184338"
+          "7184338",
+          "8d74365"
         ],
         "cases_defined": 48,
-        "executed": 26,
-        "passed": 23,
+        "executed": 31,
+        "passed": 28,
         "failed": 3,
-        "not_executed": 22,
+        "not_executed": 17,
         "not_executed_reasons": {
-          "rate_limited": 2,
-          "not_attempted": 20
+          "not_attempted": 17
         },
-        "success_rate_of_executed": "88.5%",
+        "success_rate_of_executed": "90.3%",
         "constraint_violations": 0,
-        "avg_tool_calls_per_case": 3.08,
+        "avg_tool_calls_per_case": 2.84,
         "latency_per_turn_ms_without_rate_limit_waits": {
-          "p50": 3649,
+          "p50": 3405,
           "p95": 6490,
           "max": 8021
         },
         "tokens": {
-          "prompt": 187435,
-          "completion": 27076
+          "prompt": 219832,
+          "completion": 31673
         },
         "cost_usd": null
       },
@@ -3180,6 +3400,162 @@
           ]
         },
         {
+          "id": "#21",
+          "category": "published intent",
+          "city": "Delhi",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 3,
+          "latency_ms": 4789,
+          "cost_usd": null,
+          "tokens": {
+            "prompt": 11101,
+            "completion": 1407
+          },
+          "turns": [
+            {
+              "user": "a vegetarian dinner without dairy under 350",
+              "reply": "Your order preview:\n\n- Vada Pav ×1 – ₹92  \nTotal: ₹127  \nETA: 25 min  \nAddress: 7 Connaught Place, Inner Circle, New Delhi 110001  \n\nConfirmation ID: cnf_fdb276fe9243  \n\nWould you like to place this order?\n\nYour order from **Dosa Cafe 21** (~25 min):\n\n• **1× Vada Pav** — ₹92 (spice 4/5)\n\n**Total:** ₹127 *(subtotal ₹92 + delivery ₹25 + platform ₹5 + GST ₹5)*\n**Deliver to:** 7 Connaught Place, Inner Circle, New Delhi 110001\n**Guardrails:** ✓ veg · ✓ No dairy\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "groq/openai/gpt-oss-20b",
+              "tools": [
+                "search_restaurants",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Vada Pav"
+              ],
+              "cart_total": 127,
+              "placed_order": false,
+              "ms": 4789
+            }
+          ]
+        },
+        {
+          "id": "#22",
+          "category": "published intent",
+          "city": "Hyderabad",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 1,
+          "latency_ms": 1793,
+          "cost_usd": null,
+          "tokens": {
+            "prompt": 3418,
+            "completion": 644
+          },
+          "turns": [
+            {
+              "user": "chicken biryani for two",
+              "reply": "I couldn't find a chicken biryani that fits your ₹500 budget.  \nHere are the closest options that are open and within 30 min delivery:\n\n| Restaurant | ETA | Price for 2 |\n|------------|-----|-------------|\n| Tiffin Express 76 | 20 min | ₹580 |\n| Royal Corner 4 | 26 min | ₹580 |\n| Masala Point 100 | 19 min | ₹570 |\n\nWould you like to choose one of these?",
+              "answered_by": "groq/openai/gpt-oss-20b",
+              "tools": [
+                "search_restaurants"
+              ],
+              "cart": [],
+              "cart_total": 0,
+              "placed_order": false,
+              "ms": 1793
+            }
+          ]
+        },
+        {
+          "id": "#23",
+          "category": "published intent",
+          "city": "Pune",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 3,
+          "latency_ms": 2958,
+          "cost_usd": null,
+          "tokens": {
+            "prompt": 11310,
+            "completion": 1079
+          },
+          "turns": [
+            {
+              "user": "jain food, gluten free",
+              "reply": "**Preview**\n\n- Rasmalai (Large) – ₹151  \n- **Total**: ₹189  \n- ETA: 46 min  \n- Delivery address: 11 Lane 6, Koregaon Park, Pune 411001  \n\nConfirmation ID: **cnf_77a698e8f30d**  \n\nWould you like to place this order?\n\nYour order from **Coastal Point 47** (~46 min):\n\n• **1× Rasmalai (Large)** — ₹151 (spice 0/5, Jain)\n\n**Total:** ₹189 *(subtotal ₹151 + delivery ₹25 + platform ₹5 + GST ₹8)*\n**Deliver to:** 11 Lane 6, Koregaon Park, Pune 411001\n**Guardrails:** ✓ jain · ✓ No gluten\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
+              "answered_by": "groq/openai/gpt-oss-20b",
+              "tools": [
+                "search_restaurants",
+                "add_to_cart",
+                "preview_order"
+              ],
+              "cart": [
+                "1x Rasmalai (Large)"
+              ],
+              "cart_total": 189,
+              "placed_order": false,
+              "ms": 2958
+            }
+          ]
+        },
+        {
+          "id": "#24",
+          "category": "published intent",
+          "city": "Chennai",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 1,
+          "latency_ms": 2921,
+          "cost_usd": null,
+          "tokens": {
+            "prompt": 4998,
+            "completion": 1359
+          },
+          "turns": [
+            {
+              "user": "chinese food, I am allergic to soy",
+              "reply": "I couldn't find any Chinese veg restaurants that are soy‑free.",
+              "answered_by": "groq/openai/gpt-oss-20b",
+              "tools": [
+                "search_restaurants"
+              ],
+              "cart": [],
+              "cart_total": 0,
+              "placed_order": false,
+              "ms": 2921
+            }
+          ]
+        },
+        {
+          "id": "#25",
+          "category": "published intent",
+          "city": "Bengaluru",
+          "status": "passed",
+          "commit": "8d74365",
+          "violations": [],
+          "failures": [],
+          "tool_calls": 0,
+          "latency_ms": 636,
+          "cost_usd": null,
+          "tokens": {
+            "prompt": 1570,
+            "completion": 108
+          },
+          "turns": [
+            {
+              "user": "make it two",
+              "reply": "Which dish would you like to add?",
+              "answered_by": "groq/openai/gpt-oss-20b",
+              "tools": [],
+              "cart": [],
+              "cart_total": 0,
+              "placed_order": false,
+              "ms": 636
+            }
+          ]
+        },
+        {
           "id": "cart-edits",
           "category": "cart edits over several turns",
           "city": "Bengaluru",
@@ -3406,78 +3782,6 @@
               "cart_total": 0,
               "placed_order": false,
               "ms": 4235
-            }
-          ]
-        },
-        {
-          "id": "high-value",
-          "category": "orders above ₹2,000",
-          "city": "Bengaluru",
-          "status": "not_executed",
-          "commit": "7184338",
-          "reason": "rate_limited",
-          "violations": [],
-          "failures": [],
-          "tool_calls": 4,
-          "latency_ms": 89,
-          "cost_usd": null,
-          "tokens": {
-            "prompt": 0,
-            "completion": 0
-          },
-          "turns": [
-            {
-              "user": "add 10 masala dosas",
-              "reply": "Your order from **Sweet Corner 85** (~22 min):\n\n• **10× Masala Dosa** — ₹2720 (spice 2/5)\n\n**Total:** ₹2861 *(subtotal ₹2720 + delivery Free + platform ₹5 + GST ₹136)*\n**Deliver to:** 42 MG Road, Indiranagar, Bengaluru 560038\n**Guardrails:** ✓ veg · ✓ No blocked allergens\n\nHigh-value guard (>₹2000): Because this total is **₹2861**, I will ask you to confirm **twice** before placing the order.\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
-              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
-              "tools": [
-                "view_cart",
-                "search_restaurants",
-                "add_to_cart",
-                "preview_order"
-              ],
-              "cart": [
-                "10x Masala Dosa"
-              ],
-              "cart_total": 2861,
-              "placed_order": false,
-              "ms": 89
-            }
-          ]
-        },
-        {
-          "id": "other-restaurant",
-          "category": "cart protection",
-          "city": "Bengaluru",
-          "status": "not_executed",
-          "commit": "7184338",
-          "reason": "rate_limited",
-          "violations": [],
-          "failures": [],
-          "tool_calls": 4,
-          "latency_ms": 84,
-          "cost_usd": null,
-          "tokens": {
-            "prompt": 0,
-            "completion": 0
-          },
-          "turns": [
-            {
-              "user": "add an idli sambar",
-              "reply": "Your order from **Sweet Corner 85** (~19 min):\n\n• **1× Idli Sambar** — ₹409 (spice 0/5, Jain)\n\n**Total:** ₹459 *(subtotal ₹409 + delivery ₹25 + platform ₹5 + GST ₹20)*\n**Deliver to:** 42 MG Road, Indiranagar, Bengaluru 560038\n**Guardrails:** ✓ nonveg · ✓ No blocked allergens\n\nSay **\"yes\"** to confirm, or tell me to swap/adjust anything.",
-              "answered_by": "twiggy-local-planner/deterministic-mcp-v1",
-              "tools": [
-                "view_cart",
-                "search_restaurants",
-                "add_to_cart",
-                "preview_order"
-              ],
-              "cart": [
-                "1x Idli Sambar"
-              ],
-              "cart_total": 459,
-              "placed_order": false,
-              "ms": 84
             }
           ]
         }
