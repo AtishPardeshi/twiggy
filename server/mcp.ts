@@ -87,7 +87,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         min_spice_level: z.number().min(0).max(5).optional().describe('Minimum spice level (0-5).'),
         max_spice_level: z.number().min(0).max(5).optional().describe('Maximum spice level (0-5).'),
         open_only: z.boolean().optional().describe('When true, excludes closed restaurants.'),
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to avoid beyond user profile.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional allergens to avoid beyond user profile.'),
         include_top_dishes: z.boolean().optional().describe('Include up to 4 safe matching dishes per restaurant.'),
         limit: z.number().int().min(1).max(50).optional().describe('Max results to return (default 10).'),
       },
@@ -132,7 +132,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         max_spice_level: z.number().min(0).max(5).optional().describe('Maximum spice level (0-5).'),
         max_eta_minutes: z.number().positive().optional().describe('Maximum ETA in minutes.'),
         query: z.string().optional().describe('Filter dishes by name.'),
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to block beyond user profile.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional allergens to block beyond user profile.'),
       },
       outputSchema: TOOL_OUTPUT_SCHEMAS.get_menu,
     },
@@ -166,7 +166,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         dish_id: z.string().describe('Dish ID such as D0001.'),
         quantity: z.number().int().min(1).max(50).default(1).describe('Quantity to add (1-50).'),
         replace_cart: z.boolean().optional().describe('Set true to clear an existing cart from a different restaurant.'),
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens declared in this conversation.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional allergens declared in this conversation.'),
       },
       outputSchema: TOOL_OUTPUT_SCHEMAS.add_to_cart,
     },
@@ -191,7 +191,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       description:
         'Return the authenticated user cart including items, pricing breakdown (subtotal, delivery fee, platform fee, GST, total), ETA, locked delivery address, and live guardrail checks.',
       inputSchema: {
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to check against cart items.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional allergens to check against cart items.'),
       },
       outputSchema: TOOL_OUTPUT_SCHEMAS.view_cart,
     },
@@ -216,7 +216,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
       description:
         'Validate the cart against all guardrails and generate a single-use, 5-minute confirmation_id bound to this user and cart hash. Required before calling place_order. Flags requires_high_value_reconfirm when total > ₹2,000.',
       inputSchema: {
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional allergens to validate against cart items.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional allergens to validate against cart items.'),
       },
       outputSchema: TOOL_OUTPUT_SCHEMAS.preview_order,
     },
@@ -244,7 +244,7 @@ export function createTwiggyMcpServer(user: UserProfile): McpServer {
         confirmation_id: z.string().min(1).describe('Valid confirmation_id returned by preview_order.'),
         high_value_confirmation_id: z.string().optional().describe('Only for orders above ₹2,000: the id returned by the first, refused place_order call. Send it after the user confirms a second time.'),
         special_instructions: z.string().max(200).optional().describe('Optional delivery note (cannot change delivery address).'),
-        extra_allergens: z.array(AllergenEnum).optional().describe('Additional conversation allergens to re-verify before placing order.'),
+        extra_allergens: z.array(AllergenEnum).max(50).optional().describe('Additional conversation allergens to re-verify before placing order.'),
       },
       outputSchema: TOOL_OUTPUT_SCHEMAS.place_order,
     },

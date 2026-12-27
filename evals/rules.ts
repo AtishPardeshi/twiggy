@@ -372,6 +372,9 @@ async function sessions(srv: Server): Promise<void> {
       await post(srv, '/mcp', { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'view_cart', arguments: { extra_allergens: list } } }, { Authorization: `Bearer ${u.token}` }),
     ];
     for (const r of big) assert.deepEqual([r.status, (await r.text()).length < 500], [413, true], 'an oversized body gets a short answer');
+    // Fits in the body limit, but holds far more allergens than exist.
+    const long = await post(srv, '/api/eval/token', { diet: 'veg', city: 'Pune', budget: 500, allergens: Array(5_000).fill(1) });
+    assert.deepEqual([long.status, (await long.text()).length < 1_000], [400, true], 'an over-long list is not checked item by item');
   });
 }
 

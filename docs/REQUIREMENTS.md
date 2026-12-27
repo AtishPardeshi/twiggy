@@ -35,5 +35,4 @@
 - **Delivery reaches 15 km.** The dataset sets no limit. This was chosen because every restaurant is within 13 km of its own city's centre, so it only rules out other cities. A test client that orders `D0001` (Bengaluru) for a user in another city is therefore refused with `OUT_OF_DELIVERY_AREA`.
 - **Email addresses are not verified** at sign-up, and there is no password reset, because the app sends no email.
 - **Live models are only partly evaluated.** See the results in the README.
-- **`npm audit` reports zod 3** (GHSA-mrhx-c7xc-m3w5: a large invalid request makes a much larger error). The fix is a major upgrade, so request bodies are capped at 32 KB instead.
 - **Clients that insist on OAuth cannot connect.** `/mcp` takes a bearer token only.

@@ -125,8 +125,8 @@ const mcpLimiter = createRateLimiter({
 app.use('/api/auth', authLimiter);
 app.use('/api', apiLimiter);
 app.use('/mcp', mcpLimiter);
-// Far more than any real request needs. A list of invalid values gets an error for each one, so a large body would
-// get a response many times its size (see also GHSA-mrhx-c7xc-m3w5 for zod 3).
+// Far more than any real request needs. Lists also carry a maximum length, so that zod stops at the length instead of
+// writing an error for every invalid item (GHSA-mrhx-c7xc-m3w5).
 app.use(express.json({ limit: '32kb' }));
 
 // Ensure DB is initialized and seeded at startup
@@ -134,7 +134,7 @@ getDb();
 
 const EvalProfileSchema = z.object({
   diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).default('veg'),
-  allergens: z.array(z.string()).default([]),
+  allergens: z.array(z.string()).max(50).default([]),
   city: z.string().min(1).default('Bengaluru'),
   budget: z.number().positive().optional().default(500),
   address: z.string().optional(),
@@ -249,7 +249,7 @@ app.post('/api/auth/signup', (req, res) => {
       city: z.string().default('Bengaluru'),
       address: z.string().max(300).optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).default('veg'),
-      allergens: z.array(z.string()).default([]),
+      allergens: z.array(z.string()).max(50).default([]),
       budget: z.number().positive().default(500),
     });
     const data = schema.parse(req.body);
@@ -342,7 +342,7 @@ app.post('/api/auth/google', async (req, res) => {
       credential: z.string().min(20),
       city: z.string().optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
-      allergens: z.array(z.string()).optional(),
+      allergens: z.array(z.string()).max(50).optional(),
       budget: z.number().positive().optional(),
     });
     const data = schema.parse(req.body);
@@ -479,7 +479,7 @@ app.put('/api/profile', requireAuth, (req, res) => {
       city: z.string().optional(),
       address: z.string().min(3).max(300).optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
-      allergens: z.array(z.string()).optional(),
+      allergens: z.array(z.string()).max(50).optional(),
       budget: z.number().positive().max(50000).optional(),
       language: z.string().optional(),
     });
