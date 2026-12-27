@@ -49,6 +49,8 @@ export const ORDER_LIFECYCLE: OrderStatus[] = [
 ];
 
 export const HIGH_VALUE_THRESHOLD_INR = 2000;
+/** Farther than this from the delivery address, a restaurant is shown as out of range and cannot take the order. */
+export const MAX_DELIVERY_KM = 15;
 export const CONFIRMATION_TTL_MS = 5 * 60 * 1000; // 5 minutes
 
 export const CITY_COORDS: Record<string, { lat: number; lng: number; address: string }> = {
@@ -59,6 +61,20 @@ export const CITY_COORDS: Record<string, { lat: number; lng: number; address: st
   Chennai: { lat: 13.0827, lng: 80.2707, address: '29 Khader Nawaz Khan Rd, Nungambakkam, Chennai 600006' },
   Pune: { lat: 18.5204, lng: 73.8567, address: '11 Lane 6, Koregaon Park, Pune 411001' },
 };
+
+const CITY_ALIASES: Record<string, City> = {
+  bangalore: 'Bengaluru',
+  bombay: 'Mumbai',
+  'new delhi': 'Delhi',
+  madras: 'Chennai',
+  poona: 'Pune',
+};
+
+/** The supported city this text names, or null. Never guesses. */
+export function findCity(raw: string): City | null {
+  const key = raw.trim().toLowerCase();
+  return ALL_CITIES.find((c) => c.toLowerCase() === key) ?? CITY_ALIASES[key] ?? null;
+}
 
 export interface UserProfile {
   id: string;
@@ -77,6 +93,16 @@ export interface UserProfile {
   avatar_url?: string | null;
   is_eval: boolean;
   created_at: string;
+}
+
+/** What is enforced right now: the saved profile plus anything stricter the user told Genie in this conversation. */
+export interface ActiveRestrictions {
+  diet: Diet;
+  allergens: Allergen[];
+  /** Set only when the conversation is stricter than the profile. */
+  session_diet: Diet | null;
+  /** Allergens from the conversation that are not in the profile. */
+  session_allergens: Allergen[];
 }
 
 export interface SavedAddress {
@@ -124,6 +150,9 @@ export interface RestaurantRecord {
 export interface RestaurantView extends Omit<RestaurantRecord, 'description'> {
   description: string;
   distance_km: number;
+  /** False when the restaurant is too far from the user's address to deliver. */
+  deliverable: boolean;
+  /** Soonest possible arrival: the quickest dish that fits the user's rules, plus travel. */
   eta_minutes: number;
   min_prep_minutes: number;
   safe_dish_count: number;
@@ -197,6 +226,7 @@ export interface CartView {
     diet_ok: boolean;
     allergens_ok: boolean;
     restaurant_open: boolean;
+    deliverable: boolean;
     within_budget: boolean;
     issues: string[];
   };
@@ -216,6 +246,11 @@ export interface OrderPreview {
   eta_minutes: number;
   requires_high_value_reconfirm: boolean;
   high_value_threshold: number;
+  budget: {
+    limit: number;
+    within_budget: boolean;
+    over_by: number;
+  };
   guardrail_summary: {
     diet_checked: Diet;
     allergens_checked: Allergen[];
@@ -281,6 +316,16 @@ export interface ChatState {
   pending_clarification: string | null;
   last_order_id: string | null;
   high_value_step: number; // 0 none, 1 first confirm shown, 2 re-confirm requested
+  /** Issued by the server when it refused the first attempt; needed for the second. */
+  high_value_confirmation_id: string | null;
+  /** The latest arrival the user asked for, in minutes. */
+  last_max_eta: number | null;
+  /** How many the user wanted of a dish that was not available, for when they pick an alternative. */
+  last_requested_quantity: number | null;
+  /** Allergens the user named that the catalogue has no data for. Repeated on every bill. */
+  unverified_allergens: string[];
+  /** Dishes from another restaurant, waiting for the user to agree to replace the current cart. */
+  pending_replace: { restaurant_id: string; items: Array<{ dish_id: string; quantity: number }> } | null;
   last_candidates?: Array<{
     dish_id: string;
     name: string;
@@ -305,7 +350,6 @@ export interface MemoryItem {
 
 export interface GroupOrderView {
   code: string;
-  host_user_id: string;
   host_name: string;
   city: string;
   restaurant_id: string;

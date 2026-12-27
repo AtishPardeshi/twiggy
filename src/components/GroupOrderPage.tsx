@@ -1,12 +1,10 @@
 import { useEffect, useState } from 'react';
-import { ArrowLeft, CheckCircle2, Users } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
 import type { DishView, GroupOrderView } from '../types';
+import { SpiceLabel } from './Cards';
+import { allergenName, BillLines, ErrorNote, TwiggyMark, VegMark } from './Primitives';
 
 export function GroupOrderPage({ code }: { code: string }) {
   const [group, setGroup] = useState<GroupOrderView | null>(null);
@@ -36,14 +34,14 @@ export function GroupOrderPage({ code }: { code: string }) {
 
   const handleAdd = async (dishId: string, dishName: string) => {
     if (!name.trim()) {
-      setError('Enter your name first so your host knows which dish is yours.');
+      setError('Add your name first, so the host knows which dish is yours.');
       return;
     }
     setError('');
     try {
       const res = await api.addGroupItem(code, name.trim(), dishId, 1);
       setGroup(res.group);
-      setAdded(`Added ${dishName} for ${name.trim()}!`);
+      setAdded(`Added ${dishName} for ${name.trim()}`);
       window.setTimeout(() => setAdded(''), 2500);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to add item');
@@ -51,127 +49,106 @@ export function GroupOrderPage({ code }: { code: string }) {
   };
 
   return (
-    <div className="min-h-screen bg-[var(--canvas)] px-4 py-8">
-      <div className="mx-auto max-w-3xl">
-        <Button
-          variant="link"
-          size="xs"
-          render={<a href="/" />}
-          className="h-auto gap-1.5 p-0 text-xs font-semibold"
-        >
-          <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
-          Back to Twiggy Genie
-        </Button>
-
-        {error && (
-          <div role="alert" className="mt-4 rounded-xl bg-danger-soft px-4 py-3 text-xs font-medium text-danger">
-            {error}
-          </div>
-        )}
-
-        {added && (
-          <div role="status" className="mt-4 flex items-center gap-2 rounded-xl bg-veg-soft px-4 py-3 text-xs font-semibold text-veg">
-            <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
-            {added}
-          </div>
-        )}
-
+    <div className="min-h-screen">
+      <header className="flex h-14 items-center border-b border-border px-4 sm:px-6">
+        <a href="/" className="display flex items-center gap-1.5 text-[24px]"><TwiggyMark />Twiggy</a>
+      </header>
+      <main className="mx-auto max-w-[1180px] px-4 pt-7 pb-20 sm:px-6 sm:pt-10">
         {loading && !group && (
-          <div className="mt-4 space-y-4">
-            <Skeleton className="h-40 w-full rounded-2xl bg-[var(--surface-subtle)]" />
-            <Skeleton className="h-24 w-full rounded-2xl bg-[var(--surface-subtle)]" />
+          <div className="space-y-5" aria-hidden="true">
+            <Skeleton className="h-14 w-80 max-w-full bg-surface-subtle" />
+            <Skeleton className="h-72 w-full bg-surface-subtle" />
           </div>
         )}
+        {!group && error && <ErrorNote onRetry={load}>{error}</ErrorNote>}
 
         {group && (
           <>
-            <Card className="mt-4 gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 ring-0">
-              <div className="flex flex-wrap items-center gap-2 text-xs font-semibold text-primary">
-                <Users className="h-4 w-4" aria-hidden="true" />
-                <span>Group Order · Code</span>
-                <Badge
-                  variant="outline"
-                  className="font-mono-num h-5 rounded-md border-transparent bg-primary-soft px-2 text-[11px] font-semibold text-primary"
-                >
-                  {group.code}
-                </Badge>
-              </div>
-              <h1 className="mt-1.5 text-2xl font-semibold text-[var(--ink)]">{group.restaurant_name}</h1>
-              <p className="mt-1 text-sm text-[var(--ink-muted)]">
-                Hosted by {group.host_name} in {group.city}. Host&apos;s dietary &amp; allergen guardrails run when importing.
-              </p>
+            <h1 className="display text-[38px] sm:text-[52px]">
+              {group.host_name.split(' ')[0]} is ordering from {group.restaurant_name}
+            </h1>
+            <p className="mt-3 max-w-xl text-[16px] text-ink-muted">
+              Add what you’d like. {group.host_name.split(' ')[0]} pays and places the order; dishes that break the host’s food
+              rules are left out at that point.
+            </p>
 
-              <div className="mt-4">
-                <label htmlFor="guest-name" className="mb-1 block text-xs font-semibold text-[var(--ink)]">
-                  Your name
-                </label>
-                <Input
-                  id="guest-name"
-                  type="text"
-                  value={name}
-                  onChange={(e) => setName(e.target.value)}
-                  placeholder="e.g. Priya"
-                  className="h-10 w-full max-w-xs rounded-xl border-[var(--border-strong)] px-3.5 text-sm"
-                />
-              </div>
-            </Card>
-
-            <Card className="mt-5 gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0">
-              <h2 className="text-base font-semibold text-[var(--ink)]">
-                Group Cart ({group.items.length} picks · ₹{group.pricing.total})
-              </h2>
-              {group.items.length === 0 ? (
-                <p className="mt-2 text-xs text-[var(--ink-muted)]">No dishes added yet. Be the first!</p>
-              ) : (
-                <ul className="mt-3 divide-y divide-[var(--border)]">
-                  {group.items.map((item) => (
-                    <li key={item.id} className="flex items-center justify-between py-2 text-sm">
-                      <span className="flex items-center gap-2">
-                        <span className={`veg-dot ${item.veg_type}`} />
-                        <span className="font-semibold">{item.participant_name}</span>
-                        <span className="text-[var(--ink-muted)]">added {item.quantity}× {item.dish_name}</span>
-                      </span>
-                      <span className="font-mono-num font-semibold">₹{item.line_total}</span>
+            <div className="mt-9 grid grid-cols-1 gap-x-16 gap-y-10 lg:grid-cols-[minmax(0,1fr)_380px]">
+              <section aria-label="Menu" className="order-2 lg:order-1">
+                <div className="mb-4 max-w-xs">
+                  <label htmlFor="guest-name" className="mb-1 block text-[14px] text-ink-muted">Your name</label>
+                  <input
+                    id="guest-name"
+                    type="text"
+                    autoComplete="given-name"
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    className="h-10 w-full rounded-md border border-border-strong px-3 text-[16px]"
+                  />
+                </div>
+                {error && <div className="mb-4"><ErrorNote>{error}</ErrorNote></div>}
+                <ul className="border-t border-ink">
+                  {dishes.map((dish) => (
+                    <li key={dish.id} className="flex items-center gap-4 border-b border-border py-3">
+                      <div className="min-w-0 flex-1">
+                        <div className="flex items-baseline gap-2.5">
+                          <span className="translate-y-[2px]"><VegMark type={dish.veg_type} /></span>
+                          <h2 className="min-w-0 text-[17px] leading-snug font-medium">{dish.name}</h2>
+                          <span className="leader" aria-hidden="true" />
+                          <span className="text-[17px] font-medium">₹{dish.price}</span>
+                        </div>
+                        <p className="mt-0.5 flex flex-wrap gap-x-3.5 pl-6 text-[14px] text-ink-muted">
+                          <SpiceLabel level={dish.spice_level} />
+                          {dish.allergens.length > 0 && (
+                            <span className="text-ink-subtle">Contains {dish.allergens.map(allergenName).join(', ')}</span>
+                          )}
+                        </p>
+                      </div>
+                      <Button
+                        type="button"
+                        variant="outline"
+                        onClick={() => handleAdd(dish.id, dish.name)}
+                        aria-label={`Add ${dish.name}`}
+                        className="h-8 min-w-16 border-border-strong text-[15px] hover:border-ink"
+                      >
+                        Add
+                      </Button>
                     </li>
                   ))}
                 </ul>
-              )}
-            </Card>
+              </section>
 
-            <section className="mt-5">
-              <h2 className="mb-3 text-base font-semibold text-[var(--ink)]">Menu</h2>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {dishes.map((dish) => (
-                  <Card
-                    key={dish.id}
-                    size="sm"
-                    className="flex-row items-center justify-between gap-2 border border-[var(--border)] bg-[var(--surface)] p-3.5 ring-0"
-                  >
-                    <div>
-                      <div className="flex items-center gap-1.5">
-                        <span className={`veg-dot ${dish.veg_type}`} />
-                        <p className="text-sm font-semibold text-[var(--ink)]">{dish.name}</p>
-                      </div>
-                      <p className="mt-0.5 text-xs text-[var(--ink-muted)]">
-                        ₹{dish.price} · spice {dish.spice_level}/5
-                        {dish.allergens.length > 0 ? ` · contains ${dish.allergens.join(', ')}` : ''}
-                      </p>
-                    </div>
-                    <Button
-                      type="button"
-                      size="sm"
-                      onClick={() => handleAdd(dish.id, dish.name)}
-                      className="h-8 shrink-0 px-3 text-xs font-semibold"
-                    >
-                      Add
-                    </Button>
-                  </Card>
-                ))}
-              </div>
-            </section>
+              <aside aria-label="Group bill" className="order-1 lg:sticky lg:top-6 lg:order-2 lg:self-start">
+                <div className="ticket">
+                  <div className="flex items-baseline justify-between">
+                    <p className="display text-[24px]">So far</p>
+                    <code className="text-[14px] text-ink-muted">{group.code}</code>
+                  </div>
+                  {group.items.length === 0 ? (
+                    <p className="mt-3 text-ink-muted">Nobody has picked yet.</p>
+                  ) : (
+                    <>
+                      <ul className="mt-4 space-y-3 border-t border-ink pt-4">
+                        {group.items.map((item) => (
+                          <li key={item.id} className="flex items-start gap-2.5">
+                            <span className="mt-[3px] flex"><VegMark type={item.veg_type} /></span>
+                            <span className="min-w-0 flex-1 leading-snug">
+                              {item.quantity} × {item.dish_name}
+                              <span className="block text-[14px] text-ink-subtle">{item.participant_name}</span>
+                            </span>
+                            <span className="font-medium">₹{item.line_total}</span>
+                          </li>
+                        ))}
+                      </ul>
+                      <div className="mt-6"><BillLines pricing={group.pricing} totalLabel="Total" /></div>
+                    </>
+                  )}
+                  <p role="status" className="mt-3 min-h-5 text-[14px] text-veg">{added}</p>
+                </div>
+              </aside>
+            </div>
           </>
         )}
-      </div>
+      </main>
     </div>
   );
 }

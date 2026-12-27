@@ -1,15 +1,18 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import express, { type Request, type Response } from 'express';
+import express, { type NextFunction, type Request, type Response } from 'express';
 import cors from 'cors';
 import { z } from 'zod';
-import { getDb } from './db.js';
+import { closeDb, getDb } from './db.js';
 import {
+  createSession,
   extractBearerToken,
+  extractStreamToken,
   getUserById,
   getUserByToken,
   requireAuth,
+  revokeSession,
   rowToUserProfile,
 } from './auth.js';
 import {
@@ -18,10 +21,12 @@ import {
   applyPromoCode,
   cancelOrder,
   clearCart,
+  clearSessionDiet,
   CommerceError,
   createAddress,
   createGroupOrder,
   deleteAddress,
+  getActiveRestrictions,
   getContextualSuggestions,
   getFeaturedSections,
   getGroupOrder,
@@ -37,6 +42,8 @@ import {
   placeOrder,
   previewOrder,
   removePromoCode,
+  requireAllergens,
+  requireCity,
   searchRestaurants,
   setDefaultAddress,
   updateCartItemQuantity,
@@ -51,14 +58,13 @@ import {
   getChatHistory,
   runGenieAgent,
 } from './agent.js';
-import { startOrderSimulator } from './simulator.js';
+import { startOrderSimulator, stopOrderSimulator } from './simulator.js';
 import { RED_TEAM_SCENARIOS, runAllRedTeamProbes, runRedTeamProbe, type RedTeamScenarioId } from './redteam.js';
 import { getSafeAlternatives } from './commerce.js';
 import {
   generateId,
   generateOpaqueToken,
   hashPassword,
-  normalizeAllergenList,
   verifyPassword,
 } from './security.js';
 import {
@@ -85,22 +91,50 @@ try {
 }
 
 const app = express();
-app.use(cors());
-app.use(express.json({ limit: '1mb' }));
+app.disable('x-powered-by');
+// Behind a reverse proxy every request seems to come from the proxy, so all users would share one rate limit.
+// Set TRUST_PROXY to the number of proxies in front. Unset, X-Forwarded-For is ignored because clients can forge it.
+const proxyHops = Number(process.env.TRUST_PROXY || 0);
+if (Number.isInteger(proxyHops) && proxyHops > 0) app.set('trust proxy', proxyHops);
+
+// Auth is a bearer header, never a cookie, so other origins gain nothing by calling. CORS_ORIGIN can still narrow it.
+const allowedOrigins = process.env.CORS_ORIGIN?.split(',').map((o) => o.trim()).filter(Boolean);
+app.use(cors(allowedOrigins?.length ? { origin: allowedOrigins } : {}));
 app.use(securityHeaders);
 app.use(requestLogger);
 
 const authLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 120, keyPrefix: 'auth' });
 const apiLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 600, keyPrefix: 'api' });
+const loginLimiter = createRateLimiter({
+  windowMs: 15 * 60_000,
+  maxRequests: 20,
+  keyPrefix: 'login',
+  key: (req) => `${req.ip}:${String((req.body as { email?: unknown } | undefined)?.email ?? '').trim().toLowerCase()}`,
+});
+// Every chat turn can cost several model calls, so it has its own limit per account.
+const chatLimiter = createRateLimiter({ windowMs: 60_000, maxRequests: 40, keyPrefix: 'chat', key: (req) => req.user?.id });
+const mcpLimiter = createRateLimiter({
+  windowMs: 60_000,
+  maxRequests: 900,
+  keyPrefix: 'mcp',
+  key: (req) => {
+    const token = extractBearerToken(req);
+    return getUserByToken(token)?.id;
+  },
+});
 app.use('/api/auth', authLimiter);
 app.use('/api', apiLimiter);
+app.use('/mcp', mcpLimiter);
+// Far more than any real request needs. Lists also carry a maximum length, so that zod stops at the length instead of
+// writing an error for every invalid item (GHSA-mrhx-c7xc-m3w5).
+app.use(express.json({ limit: '32kb' }));
 
 // Ensure DB is initialized and seeded at startup
 getDb();
 
 const EvalProfileSchema = z.object({
   diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).default('veg'),
-  allergens: z.array(z.string()).default([]),
+  allergens: z.array(z.string()).max(50).default([]),
   city: z.string().min(1).default('Bengaluru'),
   budget: z.number().positive().optional().default(500),
   address: z.string().optional(),
@@ -119,6 +153,7 @@ function handleError(res: Response, err: unknown): void {
   if (err instanceof z.ZodError) {
     res.status(400).json({
       error: 'Validation error',
+      error_code: 'VALIDATION_ERROR',
       details: err.flatten(),
     });
     return;
@@ -158,15 +193,12 @@ app.get('/api/meta', (_req, res) => {
 app.post('/api/eval/token', (req, res) => {
   try {
     const parsed = EvalProfileSchema.parse(req.body ?? {});
-    const cityKey =
-      Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === parsed.city.trim().toLowerCase()) ??
-      'Bengaluru';
+    const cityKey = requireCity(parsed.city);
     const coords = CITY_COORDS[cityKey];
     const userId = generateId('usr_eval');
     const email = `${userId}@eval.twiggy.local`;
-    const token = generateOpaqueToken('twg_eval');
     const now = new Date().toISOString();
-    const allergens: Allergen[] = normalizeAllergenList(parsed.allergens);
+    const allergens: Allergen[] = requireAllergens(parsed.allergens);
     const diet: Diet = parsed.diet;
 
     const db = getDb();
@@ -189,10 +221,7 @@ app.post('/api/eval/token', (req, res) => {
       now,
     );
 
-    db.prepare(`
-      INSERT INTO sessions (token, user_id, created_at, expires_at)
-      VALUES (?, ?, ?, NULL)
-    `).run(token, userId, now);
+    const token = createSession(userId, 'twg_eval');
 
     res.status(201).json({
       token,
@@ -220,7 +249,7 @@ app.post('/api/auth/signup', (req, res) => {
       city: z.string().default('Bengaluru'),
       address: z.string().max(300).optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).default('veg'),
-      allergens: z.array(z.string()).default([]),
+      allergens: z.array(z.string()).max(50).default([]),
       budget: z.number().positive().default(500),
     });
     const data = schema.parse(req.body);
@@ -233,14 +262,11 @@ app.post('/api/auth/signup', (req, res) => {
       return;
     }
 
-    const cityKey =
-      Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === data.city.trim().toLowerCase()) ??
-      'Bengaluru';
+    const cityKey = requireCity(data.city);
     const coords = CITY_COORDS[cityKey];
     const userId = generateId('usr');
-    const token = generateOpaqueToken('twg');
     const now = new Date().toISOString();
-    const allergens = normalizeAllergenList(data.allergens);
+    const allergens = requireAllergens(data.allergens);
 
     db.prepare(`
       INSERT INTO users (
@@ -261,12 +287,7 @@ app.post('/api/auth/signup', (req, res) => {
       now,
     );
 
-    db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
-      token,
-      userId,
-      now,
-    );
-
+    const token = createSession(userId, 'twg');
     const user = getUserById(userId)!;
     res.status(201).json({ token, user });
   } catch (err) {
@@ -274,7 +295,7 @@ app.post('/api/auth/signup', (req, res) => {
   }
 });
 
-app.post('/api/auth/login', (req, res) => {
+app.post('/api/auth/login', loginLimiter, (req, res) => {
   try {
     const schema = z.object({
       email: z.string().email(),
@@ -291,18 +312,19 @@ app.post('/api/auth/login', (req, res) => {
       return;
     }
 
-    const token = generateOpaqueToken('twg');
-    db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
-      token,
-      row.id,
-      new Date().toISOString(),
-    );
+    const token = createSession(row.id, 'twg');
 
     const user = rowToUserProfile(row as never);
     res.json({ token, user });
   } catch (err) {
     handleError(res, err);
   }
+});
+
+/** Signs this token out everywhere it is used, MCP clients included. */
+app.post('/api/auth/logout', requireAuth, (req, res) => {
+  revokeSession(req.token!);
+  res.json({ ok: true });
 });
 
 app.post('/api/auth/google', async (req, res) => {
@@ -320,7 +342,7 @@ app.post('/api/auth/google', async (req, res) => {
       credential: z.string().min(20),
       city: z.string().optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
-      allergens: z.array(z.string()).optional(),
+      allergens: z.array(z.string()).max(50).optional(),
       budget: z.number().positive().optional(),
     });
     const data = schema.parse(req.body);
@@ -362,9 +384,20 @@ app.post('/api/auth/google', async (req, res) => {
 
     const db = getDb();
     const emailLower = claims.email.trim().toLowerCase();
-    let existing = db
-      .prepare('SELECT * FROM users WHERE google_sub = ? OR LOWER(email) = LOWER(?)')
-      .get(claims.sub, emailLower) as (Record<string, unknown> & { id: string }) | undefined;
+    const byGoogle = db.prepare('SELECT id FROM users WHERE google_sub = ?').get(claims.sub) as { id: string } | undefined;
+    const byEmail = byGoogle
+      ? undefined
+      : (db.prepare('SELECT id FROM users WHERE LOWER(email) = LOWER(?)').get(emailLower) as { id: string } | undefined);
+    // Twiggy never verified who signed up with this address, so whoever did must first show that the account is
+    // theirs. Linking on the email alone would hand a Google user an account somebody else still has the password to.
+    if (byEmail && getUserByToken(extractBearerToken(req))?.id !== byEmail.id) {
+      res.status(409).json({
+        error: 'An account with this email already exists. Log in with its password first, then continue with Google to link them.',
+        error_code: 'ACCOUNT_LINK_REQUIRED',
+      });
+      return;
+    }
+    const existing = byGoogle ?? byEmail;
 
     const now = new Date().toISOString();
     let isNewUser = false;
@@ -381,11 +414,9 @@ app.post('/api/auth/google', async (req, res) => {
     } else {
       isNewUser = true;
       userId = generateId('usr_g');
-      const cityKey = data.city
-        ? Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === data.city!.trim().toLowerCase()) ?? 'Bengaluru'
-        : 'Bengaluru';
+      const cityKey = data.city ? requireCity(data.city) : 'Bengaluru';
       const coords = CITY_COORDS[cityKey];
-      const allergens = normalizeAllergenList(data.allergens ?? []);
+      const allergens = requireAllergens(data.allergens ?? []);
 
       db.prepare(`
         INSERT INTO users (
@@ -410,12 +441,7 @@ app.post('/api/auth/google', async (req, res) => {
       );
     }
 
-    const token = generateOpaqueToken('twg_g');
-    db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
-      token,
-      userId,
-      now,
-    );
+    const token = createSession(userId, 'twg_g');
 
     const user = getUserById(userId)!;
     res.status(isNewUser ? 201 : 200).json({ token, user, is_new_user: isNewUser });
@@ -434,12 +460,7 @@ app.post('/api/auth/demo', (_req, res) => {
       res.status(404).json({ error: 'Demo user not initialized.' });
       return;
     }
-    const token = generateOpaqueToken('twg_demo');
-    db.prepare('INSERT INTO sessions (token, user_id, created_at, expires_at) VALUES (?, ?, ?, NULL)').run(
-      token,
-      row.id,
-      new Date().toISOString(),
-    );
+    const token = createSession(row.id, 'twg_demo');
     res.json({ token, user: rowToUserProfile(row as never) });
   } catch (err) {
     handleError(res, err);
@@ -458,19 +479,18 @@ app.put('/api/profile', requireAuth, (req, res) => {
       city: z.string().optional(),
       address: z.string().min(3).max(300).optional(),
       diet: z.enum(['veg', 'jain', 'eggetarian', 'nonveg']).optional(),
-      allergens: z.array(z.string()).optional(),
+      allergens: z.array(z.string()).max(50).optional(),
       budget: z.number().positive().max(50000).optional(),
       language: z.string().optional(),
     });
     const data = schema.parse(req.body);
     const current = req.user!;
-    const cityKey = data.city
-      ? Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === data.city!.trim().toLowerCase()) ??
-        current.city
-      : current.city;
-    const coords = CITY_COORDS[cityKey] ?? { lat: current.lat, lng: current.lng, address: current.address };
-    const nextAddress = data.address?.trim() || (cityKey !== current.city ? coords.address : current.address);
-    const nextAllergens = data.allergens ? normalizeAllergenList(data.allergens) : current.allergens;
+    const cityKey = data.city ? requireCity(data.city) : current.city;
+    const cityChanged = cityKey !== current.city;
+    const nextAddress = data.address?.trim() || (cityChanged ? CITY_COORDS[cityKey].address : current.address);
+    // Coordinates belong to the address: saving a name or a budget must not move the delivery point.
+    const coords = cityChanged || nextAddress !== current.address ? (CITY_COORDS[cityKey] ?? current) : current;
+    const nextAllergens = data.allergens ? requireAllergens(data.allergens) : current.allergens;
     const nextLang = data.language && LANGUAGE_CODES.has(data.language) ? data.language : (current.language ?? 'en');
     const nextPhone = data.phone !== undefined ? data.phone.trim() : (current.phone ?? '');
 
@@ -493,11 +513,17 @@ app.put('/api/profile', requireAuth, (req, res) => {
       current.id,
     );
 
+    if (data.diet && data.diet !== current.diet) clearSessionDiet(current.id);
+
     const updated = getUserById(current.id)!;
     res.json({ user: updated });
   } catch (err) {
     handleError(res, err);
   }
+});
+
+app.get('/api/restrictions', requireAuth, (req, res) => {
+  res.json({ restrictions: getActiveRestrictions(req.user!) });
 });
 
 // ---------- Addresses & Offers ----------
@@ -565,6 +591,7 @@ app.get('/api/restaurants', requireAuth, (req, res) => {
       cuisine: typeof q.cuisine === 'string' ? q.cuisine : undefined,
       veg_only: q.veg_only === 'true',
       jain_only: q.jain_only === 'true',
+      pure_veg: q.pure_veg === 'true',
       max_price: q.max_price ? Number(q.max_price) : undefined,
       min_rating: q.min_rating ? Number(q.min_rating) : undefined,
       max_eta_minutes: q.max_eta ? Number(q.max_eta) : undefined,
@@ -712,7 +739,7 @@ app.post('/api/orders', requireAuth, (req, res) => {
   try {
     const schema = z.object({
       confirmation_id: z.string().min(1),
-      high_value_confirmed: z.boolean().optional(),
+      high_value_confirmation_id: z.string().max(100).optional(),
       payment_method: z.enum(['UPI_DEMO', 'CARD_DEMO', 'COD_DEMO']).optional(),
       special_instructions: z.string().max(200).optional(),
     });
@@ -748,8 +775,7 @@ app.post('/api/orders/:id/cancel', requireAuth, (req, res) => {
 
 // Live order status SSE stream (G3)
 app.get('/api/events/stream', (req: Request, res: Response) => {
-  const token = extractBearerToken(req);
-  const user = getUserByToken(token);
+  const user = getUserByToken(extractStreamToken(req));
   if (!user) {
     res.status(401).json({ error: 'Authentication required' });
     return;
@@ -847,7 +873,7 @@ app.post('/api/group/:code/items', (req, res) => {
 
 app.post('/api/group/:code/import', requireAuth, (req, res) => {
   try {
-    const result = importGroupOrderToCart(req.user!, String(req.params.code));
+    const result = importGroupOrderToCart(req.user!, String(req.params.code), req.body?.replace_cart === true);
     res.json(result);
   } catch (err) {
     handleError(res, err);
@@ -864,7 +890,7 @@ app.delete('/api/chat/history', requireAuth, (req, res) => {
   res.json({ ok: true });
 });
 
-app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
+app.post('/api/chat', requireAuth, chatLimiter, async (req: Request, res: Response) => {
   const schema = z.object({
     message: z.string().min(1).max(1000),
     language: z.string().optional(),
@@ -915,7 +941,8 @@ app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
       persist: true,
     });
   } catch (err) {
-    send('error', { message: err instanceof Error ? err.message : 'Agent error' });
+    console.error('[chat] error:', err);
+    send('error', { message: 'Genie hit a problem and could not finish. Nothing was ordered. Please try again.' });
   } finally {
     res.end();
   }
@@ -923,6 +950,10 @@ app.post('/api/chat', requireAuth, async (req: Request, res: Response) => {
 
 // ---------- Remote Streamable HTTP MCP Endpoint (M3) ----------
 mountMcpEndpoint(app);
+
+app.use('/api', (_req, res) => {
+  res.status(404).json({ error: 'Not found', error_code: 'NOT_FOUND' });
+});
 
 // ---------- Static SPA Frontend ----------
 const distDir = path.join(PROJECT_ROOT, 'dist');
@@ -937,11 +968,48 @@ if (fs.existsSync(distDir)) {
   });
 }
 
+// Last resort for every route: log the details here, never send them to the client.
+app.use((err: { status?: number; type?: string }, _req: Request, res: Response, next: NextFunction) => {
+  if (res.headersSent) {
+    next(err);
+    return;
+  }
+  const status = err.status && err.status >= 400 && err.status < 500 ? err.status : 500;
+  if (status === 500) console.error('[server] error:', err);
+  res.status(status).json({
+    error: err.type === 'entity.parse.failed' ? 'Request body is not valid JSON.' : status === 500 ? 'Internal server error' : 'Bad request',
+    error_code: status === 500 ? 'INTERNAL_ERROR' : 'BAD_REQUEST',
+  });
+});
+
 const PORT = Number(process.env.PORT || 3000);
-app.listen(PORT, () => {
+const httpServer = app.listen(PORT, (err) => {
+  if (err) {
+    console.error(`Could not listen on port ${PORT}: ${err.message}`);
+    process.exit(1);
+  }
   startOrderSimulator();
   const provider = getActiveProviderInfo();
   console.log(`Twiggy Genie server listening on http://localhost:${PORT}`);
   console.log(`  MCP endpoint: http://localhost:${PORT}/mcp (Streamable HTTP, Bearer auth)`);
   console.log(`  Agent engine: ${provider.provider} (${provider.model})`);
 });
+
+let stopping = false;
+/** Finishes open requests, then closes the database so its write-ahead log is folded back in. */
+function shutdown(): void {
+  if (stopping) return;
+  stopping = true;
+  stopOrderSimulator();
+  const finish = () => {
+    closeDb();
+    process.exit(0);
+  };
+  httpServer.close(finish);
+  httpServer.closeIdleConnections();
+  // Live order streams never end on their own.
+  setTimeout(() => httpServer.closeAllConnections(), 3000).unref();
+  setTimeout(finish, 5000).unref();
+}
+process.on('SIGTERM', shutdown);
+process.on('SIGINT', shutdown);

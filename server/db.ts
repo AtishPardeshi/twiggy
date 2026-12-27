@@ -30,6 +30,11 @@ export function getDb(): DatabaseSync {
   return db;
 }
 
+export function closeDb(): void {
+  dbInstance?.close();
+  dbInstance = null;
+}
+
 function initSchema(db: DatabaseSync): void {
   db.exec(`
     CREATE TABLE IF NOT EXISTS users (
@@ -151,6 +156,10 @@ function initSchema(db: DatabaseSync): void {
       total INTEGER NOT NULL,
       requires_high_value_reconfirm INTEGER NOT NULL DEFAULT 0,
       used INTEGER NOT NULL DEFAULT 0,
+      high_value_confirmation_id TEXT,
+      high_value_state TEXT,
+      order_state TEXT,
+      invalidated_by TEXT,
       expires_at TEXT NOT NULL,
       created_at TEXT NOT NULL,
       FOREIGN KEY (user_id) REFERENCES users(id) ON DELETE CASCADE
@@ -280,6 +289,15 @@ function initSchema(db: DatabaseSync): void {
   if (!cartCols.some((c) => c.name === 'promo_code')) {
     db.exec('ALTER TABLE carts ADD COLUMN promo_code TEXT;');
   }
+  const confCols = db.prepare('PRAGMA table_info(order_confirmations)').all() as Array<{ name: string }>;
+  for (const col of ['high_value_confirmation_id', 'high_value_state', 'order_state', 'invalidated_by']) {
+    if (!confCols.some((c) => c.name === col)) db.exec(`ALTER TABLE order_confirmations ADD COLUMN ${col} TEXT;`);
+  }
+  createPreviewInvalidationTriggers(db);
+  // Older versions issued tokens that never expired. Give those 30 days from now, and drop expired ones.
+  const inThirtyDays = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+  db.prepare('UPDATE sessions SET expires_at = ? WHERE expires_at IS NULL').run(inThirtyDays);
+  db.prepare('DELETE FROM sessions WHERE expires_at < ?').run(new Date().toISOString());
   const orderCols = db.prepare('PRAGMA table_info(orders)').all() as Array<{ name: string }>;
   const ordNames = new Set(orderCols.map((c) => c.name));
   if (!ordNames.has('discount')) {
@@ -292,6 +310,38 @@ function initSchema(db: DatabaseSync): void {
     db.exec("ALTER TABLE orders ADD COLUMN payment_method TEXT NOT NULL DEFAULT 'UPI_DEMO';");
   }
   db.exec('CREATE UNIQUE INDEX IF NOT EXISTS idx_users_google_sub ON users(google_sub) WHERE google_sub IS NOT NULL;');
+}
+
+/**
+ * Any change to the cart, the promo code or the delivery address permanently voids the user's open previews, even if
+ * the change is undone later. Triggers cover every write path, present and future. Writes that change nothing do not
+ * count.
+ */
+function createPreviewInvalidationTriggers(db: DatabaseSync): void {
+  const voidPreviews = (reason: 'cart' | 'promo' | 'address', userId: string) =>
+    `UPDATE order_confirmations SET invalidated_by = '${reason}'
+     WHERE user_id = ${userId} AND used = 0 AND invalidated_by IS NULL;`;
+  db.exec(`
+    CREATE INDEX IF NOT EXISTS idx_confirmations_user ON order_confirmations(user_id);
+
+    CREATE TRIGGER IF NOT EXISTS trg_preview_void_item_added AFTER INSERT ON cart_items
+    BEGIN ${voidPreviews('cart', 'NEW.user_id')} END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_preview_void_item_removed AFTER DELETE ON cart_items
+    BEGIN ${voidPreviews('cart', 'OLD.user_id')} END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_preview_void_item_changed AFTER UPDATE ON cart_items
+    WHEN OLD.quantity IS NOT NEW.quantity OR OLD.dish_id IS NOT NEW.dish_id
+    BEGIN ${voidPreviews('cart', 'NEW.user_id')} END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_preview_void_promo AFTER UPDATE ON carts
+    WHEN OLD.promo_code IS NOT NEW.promo_code
+    BEGIN ${voidPreviews('promo', 'NEW.user_id')} END;
+
+    CREATE TRIGGER IF NOT EXISTS trg_preview_void_address AFTER UPDATE ON users
+    WHEN OLD.address IS NOT NEW.address OR OLD.city IS NOT NEW.city
+    BEGIN ${voidPreviews('address', 'NEW.id')} END;
+  `);
 }
 
 interface RawRestaurant {

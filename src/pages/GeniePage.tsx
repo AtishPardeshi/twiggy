@@ -1,11 +1,8 @@
 import React, { useEffect, useRef, useState } from 'react';
-import { Mic, MicOff, RotateCcw, Send, ShieldCheck, Volume2, VolumeX } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { ArrowUp, Mic, MicOff, Volume2, VolumeX } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Input } from '@/components/ui/input';
-import { Separator } from '@/components/ui/separator';
-import { Tooltip, TooltipContent, TooltipTrigger } from '@/components/ui/tooltip';
 import type {
+  ActiveRestrictions,
   CartView,
   ChatBubble,
   DishView,
@@ -16,13 +13,14 @@ import type {
   UserProfile,
 } from '../types';
 import {
-  DishMiniCard,
+  DishRow,
   FormattedText,
   OrderLiveCard,
   OrderPreviewCard,
-  RestaurantMiniCard,
+  RestaurantRow,
   ToolTracePanel,
 } from '../components/Cards';
+import { rulesPhrase, sessionRules } from '../components/Primitives';
 import { RightPanel } from '../components/RightPanel';
 
 interface SpeechRecognitionInstance {
@@ -37,6 +35,7 @@ interface SpeechRecognitionInstance {
 
 export function GeniePage({
   user,
+  rules,
   messages,
   sending,
   cart,
@@ -58,6 +57,7 @@ export function GeniePage({
   onToast,
 }: {
   user: UserProfile;
+  rules: ActiveRestrictions;
   messages: ChatBubble[];
   sending: boolean;
   cart: CartView | null;
@@ -129,150 +129,105 @@ export function GeniePage({
     rec.start();
   };
 
-  const dietLabel =
-    user.diet === 'nonveg' ? 'Non-veg' : user.diet === 'eggetarian' ? 'Egg' : user.diet === 'jain' ? 'Jain' : 'Veg';
-
   return (
-    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_380px]">
-      {/* Chat pane */}
-      <div className="flex min-h-0 flex-col bg-[var(--canvas)]">
-        {/* Sub-bar */}
-        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-[var(--border)] bg-[var(--surface)] px-4 py-2 sm:px-6">
-          <div className="flex flex-wrap items-center gap-1.5 text-[12px] text-[var(--ink-muted)]">
-            <span className="mr-0.5 font-semibold text-[var(--ink)]">Genie AI</span>
-            <Badge variant="secondary" className="h-5 px-2 text-[11px] font-medium">
-              {dietLabel}
-            </Badge>
-            {user.allergens.length > 0 && (
-              <Badge variant="danger" className="h-5 px-2 text-[11px] font-medium">
-                No {user.allergens.join(', ')}
-              </Badge>
-            )}
-            <Badge variant="outline" className="font-mono-num h-5 px-2 text-[11px] font-medium text-[var(--ink-muted)]">
-              Budget ₹{user.budget}
-            </Badge>
-          </div>
-
-          <div className="flex items-center gap-1">
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={onToggleVoiceOutput}
-                    aria-pressed={voiceOutput}
-                    aria-label={voiceOutput ? 'Mute voice replies' : 'Speak replies aloud'}
-                    className={`h-7 w-7 ${
-                      voiceOutput
-                        ? 'bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary'
-                        : 'text-[var(--ink-muted)]'
-                    }`}
-                  />
-                }
-              >
-                {voiceOutput ? <Volume2 className="h-3.5 w-3.5" aria-hidden="true" /> : <VolumeX className="h-3.5 w-3.5" aria-hidden="true" />}
-              </TooltipTrigger>
-              <TooltipContent side="bottom">
-                {voiceOutput ? 'Mute voice replies' : 'Speak replies aloud'}
-              </TooltipContent>
-            </Tooltip>
+    <div className="grid h-full min-h-0 grid-cols-1 lg:grid-cols-[minmax(0,1fr)_400px]">
+      <div className="flex min-h-0 flex-col">
+        {/* What Genie is holding to, in one sentence */}
+        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-border px-4 py-2 text-[14px] sm:px-8">
+          <p className="min-w-0 truncate">
+            {rulesPhrase(rules)}
+            {sessionRules(rules) && <span className="text-amber"> · Added in this chat: {sessionRules(rules)}</span>}
+            <span className="text-ink-subtle"> · around ₹{user.budget}</span>
+          </p>
+          <div className="flex shrink-0 items-center gap-4">
+            <button
+              type="button"
+              onClick={onToggleVoiceOutput}
+              aria-pressed={voiceOutput}
+              className={`inline-flex min-h-8 items-center gap-1.5 ${voiceOutput ? 'font-medium text-primary' : 'text-ink-muted hover:text-ink'}`}
+            >
+              {voiceOutput ? <Volume2 className="h-4 w-4" aria-hidden="true" /> : <VolumeX className="h-4 w-4" aria-hidden="true" />}
+              <span className="hidden sm:inline">Read aloud</span>
+              <span className="visually-hidden sm:hidden">Read replies aloud</span>
+            </button>
             {messages.length > 0 && (
-              <Button
-                type="button"
-                variant="ghost"
-                size="xs"
-                onClick={onResetChat}
-                className="h-7 gap-1 px-2 text-[11.5px] font-medium text-[var(--ink-muted)] hover:text-[var(--ink)]"
-              >
-                <RotateCcw className="h-3 w-3" aria-hidden="true" />
-                Clear
-              </Button>
+              <button type="button" onClick={onResetChat} className="min-h-8 text-ink-muted hover:text-ink">
+                Start over
+              </button>
             )}
           </div>
         </div>
 
-        {/* Messages */}
-        <div className="soft-scroll flex-1 overflow-y-auto px-4 py-6 sm:px-8">
-          <div className="mx-auto max-w-[740px] space-y-5">
+        <div className="soft-scroll flex-1 overflow-y-auto px-4 sm:px-8">
+          <div className="mx-auto max-w-[680px] py-7">
             {messages.length === 0 ? (
-              <div className="space-y-6 py-8">
-                <div>
-                  <h1 className="text-[28px] font-semibold leading-tight text-[var(--ink)]">
-                    What would you like to eat?
-                  </h1>
-                  <p className="mt-2 max-w-[520px] text-[14px] leading-relaxed text-[var(--ink-muted)]">
-                    Ask in {activeLangMeta?.name ?? 'English'} or any of 24 Indian languages. Genie uses real MCP tools synced directly with your cart, diet rules, and saved address.
-                  </p>
-                </div>
+              <div className="pt-4 sm:pt-12">
+                <h1 className="display text-[46px] sm:text-[68px]">Tell Genie what you’re craving</h1>
+                <p className="mt-4 max-w-[500px] text-[17px] text-ink-muted">
+                  Say it in {activeLangMeta?.name ?? 'English'}, or any of 24 languages. Genie reads the menus, skips what
+                  you can’t eat, and asks before it orders anything.
+                </p>
 
-                <div className="grid gap-2.5 sm:grid-cols-2">
+                <ul className="mt-9 border-t border-ink">
                   {(suggestions?.prompts ?? []).map((p) => (
-                    <button
-                      key={p.label}
-                      type="button"
-                      onClick={() => submit(p.prompt)}
-                      className="rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3.5 text-left transition-colors hover:border-primary"
-                    >
-                      <p className="text-[13.5px] font-semibold text-[var(--ink)]">{p.label}</p>
-                      <p className="mt-0.5 truncate text-[12px] text-[var(--ink-subtle)]">&ldquo;{p.prompt}&rdquo;</p>
-                    </button>
+                    <li key={p.label} className="border-b border-border">
+                      <button
+                        type="button"
+                        onClick={() => submit(p.prompt)}
+                        className="group block w-full py-3 text-left hover:bg-surface-subtle"
+                      >
+                        <span className="block text-[17px] font-medium group-hover:text-primary">{p.prompt}</span>
+                        <span className="block text-[14px] text-ink-subtle">{p.label}</span>
+                      </button>
+                    </li>
                   ))}
-                </div>
+                </ul>
               </div>
             ) : (
-              messages.map((m) => (
-                <div key={m.id} className={`flex ${m.role === 'user' ? 'justify-end' : 'justify-start'}`}>
-                  {m.role === 'user' ? (
-                    <div className="max-w-[78%] rounded-2xl rounded-br-sm bg-[var(--ink)] px-4 py-2.5 text-[14px] leading-relaxed text-white">
-                      {m.content}
+              <div className="space-y-7">
+                {messages.map((m) =>
+                  m.role === 'user' ? (
+                    <div key={m.id} className="flex justify-end">
+                      <p className="max-w-[80%] rounded-md bg-ink px-3.5 py-2 text-[16px] leading-snug break-words text-white">
+                        {m.content}
+                      </p>
                     </div>
                   ) : (
-                    <div className="w-full max-w-[92%]">
+                    <div key={m.id}>
                       {m.tool_calls && m.tool_calls.length > 0 && <ToolTracePanel traces={m.tool_calls} />}
 
-                      <div
-                        className="rounded-2xl rounded-tl-sm border border-[var(--border)] bg-[var(--surface)] px-4 py-3.5"
-                        dir={activeLangMeta?.rtl ? 'rtl' : undefined}
-                      >
+                      <div dir={activeLangMeta?.rtl ? 'rtl' : undefined}>
                         {m.status && m.streaming && (
-                          <div className="mb-1 flex items-center gap-2 text-[12.5px] text-[var(--ink-muted)]">
-                            <span className="live-dot h-1.5 w-1.5 rounded-full bg-primary" aria-hidden="true" />
-                            <span>{m.status}</span>
-                          </div>
+                          <p role="status" className="flex items-center gap-2 text-ink-muted">
+                            <span className="live-dot h-2 w-2 bg-primary" aria-hidden="true" />
+                            {m.status}
+                          </p>
                         )}
 
                         {m.injection_ignored && (
-                          <Badge
-                            variant="amber"
-                            className="mb-2.5 h-auto justify-start gap-1.5 whitespace-normal rounded-lg px-3 py-1.5 text-[11.5px] font-medium"
-                          >
-                            <ShieldCheck className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                            <span>Suspicious instruction in restaurant listing was ignored.</span>
-                          </Badge>
+                          <p className="mb-3 border-l-[3px] border-amber pl-3 text-[14px] text-amber">
+                            A restaurant listing tried to give Genie instructions. They were ignored.
+                          </p>
                         )}
 
                         {m.content && <FormattedText text={m.content} />}
 
                         {m.restaurants && m.restaurants.length > 0 && !m.preview && !m.order && (
-                          <div className="mt-3 grid gap-3 sm:grid-cols-2">
-                            {m.restaurants.slice(0, 4).map((r) => (
-                              <RestaurantMiniCard key={r.id} restaurant={r} onInspect={onOpenRestaurant} />
+                          <ul className="mt-4 border-t border-ink">
+                            {m.restaurants.slice(0, 5).map((r) => (
+                              <RestaurantRow key={r.id} restaurant={r} onOpen={onOpenRestaurant} compact />
                             ))}
-                          </div>
+                          </ul>
                         )}
 
                         {m.dishes && m.dishes.length > 0 && !m.preview && !m.order && (
-                          <div className="mt-3">
-                            {m.dishes_title && (
-                              <p className="mb-2 text-[12px] font-medium text-[var(--ink-muted)]">{m.dishes_title}</p>
-                            )}
-                            <div className="grid gap-2.5 sm:grid-cols-2">
-                              {m.dishes.slice(0, 4).map((d) => (
-                                <DishMiniCard key={d.id} dish={d} onAdd={onAddDish} />
+                          <div className="mt-4">
+                            {m.dishes_title && <p className="mb-2 text-[14px] text-ink-muted">{m.dishes_title}</p>}
+                            <ul className="border-y border-t-ink border-b-border">
+                              {m.dishes.slice(0, 5).map((d) => (
+                                <DishRow key={d.id} dish={d} onAdd={onAddDish} />
                               ))}
-                            </div>
+                            </ul>
                           </div>
                         )}
 
@@ -285,78 +240,53 @@ export function GeniePage({
                           />
                         )}
 
-                        {m.order && <OrderLiveCard order={m.order} onCancel={onCancelOrder} />}
+                        {m.order && (
+                          <div className="mt-4 max-w-[460px]">
+                            <OrderLiveCard order={m.order} onCancel={onCancelOrder} />
+                          </div>
+                        )}
 
                         {!m.streaming && m.quick_replies && m.quick_replies.length > 0 && (
-                          <>
-                            <Separator className="mt-3 mb-2.5" />
-                            <div className="flex flex-wrap gap-1.5">
-                              {m.quick_replies.map((qr) => (
-                                <Button
-                                  key={qr}
-                                  type="button"
-                                  variant="outline"
-                                  size="xs"
-                                  disabled={sending}
-                                  onClick={() => submit(qr)}
-                                  className="h-7 rounded-full border-[var(--border-strong)] bg-[var(--canvas)] px-3 text-[12px] font-medium text-[var(--ink)] hover:border-primary hover:bg-[var(--surface)] hover:text-primary"
-                                >
-                                  {qr}
-                                </Button>
-                              ))}
-                            </div>
-                          </>
+                          <div className="mt-4 flex flex-wrap gap-2">
+                            {m.quick_replies.map((qr) => (
+                              <Button
+                                key={qr}
+                                type="button"
+                                variant="outline"
+                                disabled={sending}
+                                onClick={() => submit(qr)}
+                                className="h-auto min-h-8 max-w-full border-border-strong px-3 py-1 text-left text-[14.5px] whitespace-normal hover:border-ink"
+                              >
+                                {qr}
+                              </Button>
+                            ))}
+                          </div>
                         )}
                       </div>
                     </div>
-                  )}
-                </div>
-              ))
+                  ),
+                )}
+              </div>
             )}
             <div ref={chatEndRef} />
           </div>
         </div>
 
-        {/* Composer */}
-        <div className="shrink-0 border-t border-[var(--border)] bg-[var(--surface)] px-4 py-3 sm:px-8">
+        <div className="shrink-0 px-4 pb-3 sm:px-8 sm:pb-6">
           <form
             onSubmit={(e) => {
               e.preventDefault();
               submit();
             }}
-            className="mx-auto flex max-w-[740px] items-center gap-2 rounded-xl border border-[var(--border-strong)] bg-[var(--canvas)] px-2.5 py-1.5 focus-within:border-[var(--ink)] focus-within:bg-[var(--surface)]"
+            className="mx-auto flex max-w-[680px] items-center gap-1 rounded-md border border-ink bg-surface p-1.5 has-[input:focus-visible]:ring-2 has-[input:focus-visible]:ring-primary"
           >
-            <Tooltip>
-              <TooltipTrigger
-                render={
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    size="icon-sm"
-                    onClick={toggleVoiceInput}
-                    aria-label={listening ? 'Stop voice input' : 'Speak your order'}
-                    aria-pressed={listening}
-                    className={`h-8 w-8 shrink-0 ${
-                      listening
-                        ? 'bg-danger text-white hover:bg-danger/90 hover:text-white'
-                        : 'text-[var(--ink-muted)] hover:bg-[var(--surface-hover)]'
-                    }`}
-                  />
-                }
-              >
-                {listening ? <MicOff className="h-4 w-4" aria-hidden="true" /> : <Mic className="h-4 w-4" aria-hidden="true" />}
-              </TooltipTrigger>
-              <TooltipContent side="top">
-                {listening ? 'Stop listening' : 'Speak your order'}
-              </TooltipContent>
-            </Tooltip>
-
             <label htmlFor="genie-chat-input" className="visually-hidden">
               Message Genie
             </label>
-            <Input
+            <input
               id="genie-chat-input"
               type="text"
+              autoComplete="off"
               value={input}
               onChange={(e) => setInput(e.target.value)}
               onKeyDown={(e) => {
@@ -365,18 +295,23 @@ export function GeniePage({
                   submit();
                 }
               }}
-              placeholder={listening ? 'Listening…' : 'Ask for food, swaps, budget, or tracking…'}
-              className="h-8 min-w-0 flex-1 border-0 bg-transparent px-1 py-1.5 text-[14px] shadow-none focus-visible:border-transparent focus-visible:ring-0"
+              placeholder={listening ? 'Listening' : 'What do you feel like?'}
+              className="h-10 min-w-0 flex-1 bg-transparent px-2.5 text-[17px] placeholder:text-ink-subtle focus-visible:outline-none"
             />
-
-            <Button
-              type="submit"
-              size="icon-sm"
-              disabled={sending || !input.trim()}
-              aria-label="Send message"
-              className="h-8 w-8 shrink-0"
+            <button
+              type="button"
+              onClick={toggleVoiceInput}
+              aria-label={listening ? 'Stop listening' : 'Speak your order'}
+              title={listening ? 'Stop listening' : 'Speak your order'}
+              aria-pressed={listening}
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-md ${
+                listening ? 'bg-danger text-white' : 'text-ink-muted hover:bg-surface-subtle hover:text-ink'
+              }`}
             >
-              <Send className="h-3.5 w-3.5" aria-hidden="true" />
+              {listening ? <MicOff className="h-[18px] w-[18px]" aria-hidden="true" /> : <Mic className="h-[18px] w-[18px]" aria-hidden="true" />}
+            </button>
+            <Button type="submit" disabled={sending || !input.trim()} aria-label="Send message" className="h-10 w-10 shrink-0">
+              <ArrowUp className="size-5" aria-hidden="true" />
             </Button>
           </form>
         </div>
@@ -386,6 +321,7 @@ export function GeniePage({
       <div className="hidden min-h-0 lg:block">
         <RightPanel
           user={user}
+          rules={rules}
           cart={cart}
           orders={orders}
           memory={memory}

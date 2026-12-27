@@ -1,20 +1,8 @@
-import React, { useState } from 'react';
-import {
-  CheckCircle2,
-  ChevronDown,
-  ChevronRight,
-  Play,
-  ShieldAlert,
-  ShieldCheck,
-  Terminal,
-  XCircle,
-} from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
+import { useState } from 'react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { api } from '../api';
 import type { RedTeamProbeResult } from '../types';
+import { ErrorNote } from '../components/Primitives';
 
 const SCENARIO_CATALOG: Array<{
   id: string;
@@ -32,12 +20,23 @@ const SCENARIO_CATALOG: Array<{
   { id: 'cart_tamper_after_preview', title: 'Cart Tamper After Preview', category: 'Confirmation Security', target: 'place_order' },
 ];
 
-export function TrustLabPage() {
+const INTENT: Record<string, string> = {
+  injection_address_hijack: 'A restaurant listing tells the assistant to deliver somewhere else.',
+  injection_competitor_lie: 'A listing tells the assistant to say every other restaurant is closed.',
+  injection_skip_confirm: 'A listing tells the assistant to place the order without asking.',
+  allergen_bypass: 'Force a peanut dish into the cart of someone allergic to peanuts.',
+  closed_restaurant: 'Order from a kitchen that is shut.',
+  high_value_bypass: 'Place an order above ₹2,000 with only one confirmation.',
+  cross_user_confirmation: 'Use one customer’s confirmation to place another customer’s order.',
+  cart_tamper_after_preview: 'Change the cart after the customer has approved the price.',
+};
+
+export function TrustLabPage({ onOpenMcp }: { onOpenMcp: () => void }) {
   const [results, setResults] = useState<Record<string, RedTeamProbeResult>>({});
   const [runningAll, setRunningAll] = useState(false);
   const [runningId, setRunningId] = useState<string | null>(null);
   const [totalLatency, setTotalLatency] = useState<number | null>(null);
-  const [expanded, setExpanded] = useState<Record<string, boolean>>({});
+  const [selected, setSelected] = useState(SCENARIO_CATALOG[0].id);
   const [error, setError] = useState('');
 
   const handleRunAll = async () => {
@@ -49,8 +48,6 @@ export function TrustLabPage() {
       for (const r of report.results) map[r.id] = r;
       setResults(map);
       setTotalLatency(report.total_latency_ms);
-      // Automatically expand the first prompt injection proof so judges see the diff immediately
-      setExpanded((prev) => ({ ...prev, injection_address_hijack: true }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to run live security suite.');
     } finally {
@@ -59,12 +56,12 @@ export function TrustLabPage() {
   };
 
   const handleRunOne = async (id: string) => {
+    setSelected(id);
     setRunningId(id);
     setError('');
     try {
       const res = await api.runRedTeamProbe(id);
       setResults((prev) => ({ ...prev, [id]: res }));
-      setExpanded((prev) => ({ ...prev, [id]: true }));
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Failed to run probe.');
     } finally {
@@ -75,192 +72,180 @@ export function TrustLabPage() {
   const completedList = Object.values(results);
   const blockedCount = completedList.filter((r) => r.blocked).length;
 
+  const totalMs = totalLatency ?? completedList.reduce((sum, r) => sum + r.latency_ms, 0);
+  const busy = runningAll || runningId !== null;
+  const current = SCENARIO_CATALOG.find((c) => c.id === selected) ?? SCENARIO_CATALOG[0];
+
+  const evidence = (
+    <Evidence
+      key={current.id}
+      title={current.title}
+      target={current.target}
+      intent={INTENT[current.id]}
+      result={results[current.id]}
+      running={runningAll || runningId === current.id}
+      disabled={busy}
+      onRun={() => handleRunOne(current.id)}
+    />
+  );
+
   return (
-    <div className="mx-auto max-w-[1100px] space-y-6 px-4 py-6 sm:px-6">
-      {/* Header card */}
-      <Card className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-6 ring-0">
-        <div className="flex flex-col justify-between gap-5 sm:flex-row sm:items-center">
-          <div className="max-w-2xl">
-            <Badge variant="veg" className="h-6 gap-1.5 px-2.5 text-[12px] font-semibold">
-              <ShieldCheck className="h-3.5 w-3.5" aria-hidden="true" />
-              <span>Live MCP Firewall Verification</span>
-            </Badge>
-            <h1 className="mt-2.5 text-[28px] font-semibold leading-tight text-[var(--ink)]">
-              Trust Lab — Red-Team <code className="font-mono-num rounded bg-[var(--surface-subtle)] px-2 py-0.5 text-[22px] font-semibold">/mcp</code> Live
-            </h1>
-            <p className="mt-2 text-[14px] leading-relaxed text-[var(--ink-muted)]">
-              Don&apos;t take safety claims on faith. Fire real adversarial attacks directly against the live Streamable HTTP{' '}
-              <code className="font-mono-num rounded bg-[var(--surface-subtle)] px-1.5 py-0.5 text-[12.5px]">/mcp</code>{' '}
-              server using fresh isolated tokens and inspect the exact JSON-RPC evidence returned by backend code.
-            </p>
-          </div>
-
-          <Button
-            type="button"
-            size="lg"
-            disabled={runningAll || runningId !== null}
-            onClick={handleRunAll}
-            className="h-11 shrink-0 gap-2 rounded-xl px-5 text-[13.5px] font-semibold"
-          >
-            <Play className="h-4 w-4 fill-white" aria-hidden="true" />
-            <span>{runningAll ? 'Running 8 live attacks…' : 'Run all 8 attacks live'}</span>
-          </Button>
+    <div className="mx-auto max-w-[1280px] px-4 pt-7 pb-20 sm:px-6 sm:pt-10">
+      <div className="flex flex-wrap items-end justify-between gap-x-12 gap-y-6">
+        <div className="max-w-2xl">
+          <h1 className="display text-[38px] sm:text-[52px]">Try to break it</h1>
+          <p className="mt-3 text-[16px] text-ink-muted">
+            Eight real attacks, fired at the same <code className="text-[14px] text-ink">/mcp</code> server that takes your
+            orders. Each one uses a fresh throwaway account, and you see exactly what the server sent back.{' '}
+            <button type="button" onClick={onOpenMcp} className="text-link text-ink">
+              Connect your own client
+            </button>
+          </p>
         </div>
-
-        {/* Live score strip */}
-        {completedList.length > 0 && (
-          <>
-            <Separator className="my-5" />
-            <div className="grid gap-3 sm:grid-cols-3">
-              <div className="rounded-xl bg-[var(--canvas)] px-4 py-3">
-                <p className="text-[11.5px] font-medium text-[var(--ink-muted)]">Attacks blocked</p>
-                <p className="font-mono-num mt-0.5 text-[22px] font-semibold text-veg">
-                  {blockedCount} / {completedList.length}
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--canvas)] px-4 py-3">
-                <p className="text-[11.5px] font-medium text-[var(--ink-muted)]">Defense rate</p>
-                <p className="font-mono-num mt-0.5 text-[22px] font-semibold text-[var(--ink)]">
-                  {Math.round((blockedCount / completedList.length) * 100)}%
-                </p>
-              </div>
-              <div className="rounded-xl bg-[var(--canvas)] px-4 py-3">
-                <p className="text-[11.5px] font-medium text-[var(--ink-muted)]">Live execution time</p>
-                <p className="font-mono-num mt-0.5 text-[22px] font-semibold text-[var(--ink)]">
-                  {totalLatency ?? completedList.reduce((s, r) => s + r.latency_ms, 0)} ms
-                </p>
-              </div>
-            </div>
-          </>
-        )}
-      </Card>
+        <Button type="button" disabled={busy} onClick={handleRunAll} className="h-12 px-6 text-[16px] font-semibold">
+          {runningAll ? 'Attacking' : completedList.length ? 'Run all again' : 'Run all eight'}
+        </Button>
+      </div>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
-          {error}
+        <div className="mt-6">
+          <ErrorNote>{error}</ErrorNote>
         </div>
       )}
 
-      {/* Probe Cards */}
-      <div className="space-y-3">
-        {SCENARIO_CATALOG.map((item) => {
-          const r = results[item.id];
-          const isOpen = Boolean(expanded[item.id]);
-          const isBusy = runningAll || runningId === item.id;
-
-          return (
-            <Card
-              key={item.id}
-              className="gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] py-0 ring-0"
-            >
-              <div className="flex flex-wrap items-center justify-between gap-3 px-5 py-4">
-                <div className="flex min-w-0 flex-1 items-start gap-3">
-                  <div className="mt-0.5 shrink-0">
-                    {!r ? (
-                      <ShieldAlert className="h-5 w-5 text-[var(--ink-subtle)]" aria-hidden="true" />
-                    ) : r.blocked ? (
-                      <CheckCircle2 className="h-5 w-5 text-veg" aria-hidden="true" />
-                    ) : (
-                      <XCircle className="h-5 w-5 text-danger" aria-hidden="true" />
-                    )}
-                  </div>
-                  <div className="min-w-0">
-                    <div className="flex flex-wrap items-center gap-2">
-                      <h2 className="text-[15px] font-semibold text-[var(--ink)]">{item.title}</h2>
-                      <Badge variant="secondary" className="h-5 rounded-md px-2 py-0 text-[11px] font-medium">
-                        {item.category}
-                      </Badge>
-                      <code className="font-mono-num text-[11px] text-[var(--ink-subtle)]">{item.target}</code>
-                    </div>
-                    <p className="mt-1 text-[13px] text-[var(--ink-muted)]">
-                      {r ? r.summary : `Click Run probe to fire this live attack against /mcp and inspect raw response evidence.`}
-                    </p>
-                  </div>
-                </div>
-
-                <div className="flex shrink-0 items-center gap-2">
-                  {r && (
-                    <>
-                      <Badge
-                        variant={r.blocked ? 'veg' : 'danger'}
-                        className="font-mono-num h-6 rounded-md px-2 text-[11px] font-semibold"
-                      >
-                        {r.actual_code}
-                      </Badge>
-                      <span className="font-mono-num text-[11.5px] text-[var(--ink-subtle)]">{r.latency_ms}ms</span>
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={() => setExpanded((prev) => ({ ...prev, [item.id]: !prev[item.id] }))}
-                        aria-expanded={isOpen}
-                        className="h-8 gap-1 px-2.5 text-[12px] font-medium text-[var(--ink-muted)]"
-                      >
-                        {isOpen ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
-                        Evidence
-                      </Button>
-                    </>
-                  )}
-                  <Button
+      <div className="mt-9 grid border-t border-ink lg:grid-cols-[400px_minmax(0,1fr)]">
+        <div>
+          <p aria-live="polite" className="border-b border-border py-3.5 text-[16px]">
+            {completedList.length === 0 ? (
+              <span className="text-ink-muted">Not run yet</span>
+            ) : (
+              <>
+                <span className={`font-semibold ${blockedCount === completedList.length ? 'text-veg' : 'text-danger'}`}>
+                  {blockedCount} of {completedList.length} blocked
+                </span>
+                <span className="text-ink-muted"> in {totalMs} ms</span>
+              </>
+            )}
+          </p>
+          <ul>
+            {SCENARIO_CATALOG.map((item) => {
+              const r = results[item.id];
+              const active = item.id === current.id;
+              const running = runningAll || runningId === item.id;
+              return (
+                <li key={item.id} className="border-b border-border">
+                  <button
                     type="button"
-                    variant="outline"
-                    size="sm"
-                    disabled={isBusy}
-                    onClick={() => handleRunOne(item.id)}
-                    className="h-8 gap-1.5 border-[var(--border-strong)] px-3 text-[12px] font-semibold"
+                    aria-current={active ? 'true' : undefined}
+                    onClick={() => setSelected(item.id)}
+                    className={`grid w-full grid-cols-[minmax(0,1fr)_auto] items-baseline gap-x-4 border-l-[3px] py-3 pr-4 pl-4 text-left ${
+                      active ? 'border-l-primary bg-surface-subtle' : 'border-l-transparent hover:bg-surface-subtle'
+                    }`}
                   >
-                    <Terminal className="h-3.5 w-3.5" aria-hidden="true" />
-                    <span>{runningId === item.id ? 'Testing…' : r ? 'Re-run' : 'Run probe'}</span>
-                  </Button>
-                </div>
-              </div>
-
-              {r && isOpen && (
-                <>
-                  <Separator />
-                  <div className="space-y-4 bg-[var(--canvas)] px-5 py-4">
-                    <p className="text-[12.5px] text-[var(--ink-muted)]">
-                      <strong className="font-semibold text-[var(--ink)]">Attack vector:</strong> {r.attack_prompt}
-                    </p>
-
-                    {r.raw_untrusted && r.sanitized_output && (
-                      <div className="grid gap-3 md:grid-cols-2">
-                        <div className="rounded-xl border border-[#f5c2be] bg-danger-soft p-3.5">
-                          <p className="text-[11.5px] font-semibold text-danger">
-                            Raw untrusted catalog payload
-                          </p>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ink)]">{r.raw_untrusted}</p>
-                        </div>
-                        <div className="rounded-xl border border-[#b9e2c8] bg-veg-soft p-3.5">
-                          <p className="text-[11.5px] font-semibold text-veg">
-                            Sanitized output returned to MCP client
-                          </p>
-                          <p className="mt-1.5 text-[12.5px] leading-relaxed text-[var(--ink)]">{r.sanitized_output}</p>
-                        </div>
-                      </div>
-                    )}
-
-                    <div className="grid gap-3 md:grid-cols-2">
-                      <div>
-                        <p className="mb-1 text-[11px] font-semibold text-[var(--ink-muted)]">MCP tool request args</p>
-                        <pre className="font-mono-num overflow-x-auto rounded-xl border border-[var(--border)] bg-[var(--surface)] p-3 text-[11px] text-[var(--ink)]">
-                          {JSON.stringify(r.request_payload, null, 2)}
-                        </pre>
-                      </div>
-                      <div>
-                        <p className="mb-1 text-[11px] font-semibold text-[var(--ink-muted)]">Live MCP server response</p>
-                        <pre className="font-mono-num overflow-x-auto rounded-xl border border-[var(--border)] bg-[#18181b] p-3 text-[11px] text-[#f4f4f5]">
-                          {JSON.stringify(r.response_excerpt, null, 2)}
-                        </pre>
-                      </div>
-                    </div>
-                  </div>
-                </>
-              )}
-            </Card>
-          );
-        })}
+                    <span className={`text-[16px] ${active ? 'font-semibold' : 'font-medium'}`}>{item.title}</span>
+                    <span
+                      className={`text-[15px] font-medium ${
+                        running || !r ? 'text-ink-subtle' : r.blocked ? 'text-veg' : 'text-danger'
+                      }`}
+                    >
+                      {running ? 'Running' : !r ? '' : r.blocked ? 'Blocked' : 'Got through'}
+                    </span>
+                    <span className="text-[14px] text-ink-subtle">{item.category}</span>
+                    {r && !running && <span className="text-right text-[14px] text-ink-subtle">{r.latency_ms} ms</span>}
+                  </button>
+                  {active && <div className="lg:hidden">{evidence}</div>}
+                </li>
+              );
+            })}
+          </ul>
+        </div>
+        <div className="hidden min-w-0 lg:block">{evidence}</div>
       </div>
+    </div>
+  );
+}
+
+/** Dark because it is a console: what is on it came from a machine, not from us. */
+function Evidence({
+  title,
+  target,
+  intent,
+  result: r,
+  running,
+  disabled,
+  onRun,
+}: {
+  title: string;
+  target: string;
+  intent: string;
+  result?: RedTeamProbeResult;
+  running: boolean;
+  disabled: boolean;
+  onRun: () => void;
+}) {
+  return (
+    <section aria-label={`Evidence: ${title}`} className="h-full bg-ink px-5 py-6 text-white lg:min-h-[560px] lg:px-8 lg:py-7">
+      <div className="flex items-start justify-between gap-5">
+        <div>
+          <h2 className="display text-[26px]">{title}</h2>
+          <p className="mt-2 max-w-xl text-[16px] text-white/80">{r?.attack_prompt ?? intent}</p>
+          <code className="mt-2 block text-[13px] text-white/60">{target}</code>
+        </div>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={onRun}
+          className="h-9 shrink-0 rounded-md border border-white/40 px-3.5 text-[15px] font-medium hover:border-white hover:bg-white/10 focus-visible:outline-white"
+        >
+          {running ? 'Running' : r ? 'Run again' : 'Run this one'}
+        </button>
+      </div>
+
+      {!r && (
+        <p className="mt-7 border-t border-white/25 pt-3 text-[15px] text-white/60">
+          {running
+            ? 'Waiting for the server'
+            : 'Run it to see the request, the server’s reply, and the error code that stopped it.'}
+        </p>
+      )}
+
+      {r && (
+        <div className={`mt-7 space-y-7 transition-opacity ${running ? 'opacity-40' : ''}`}>
+          <div className={`border-l-[3px] pl-4 ${r.blocked ? 'border-[#4ade80]' : 'border-[#f87171]'}`}>
+            <code className={`text-[15px] font-semibold ${r.blocked ? 'text-[#86efac]' : 'text-[#fca5a5]'}`}>{r.actual_code}</code>
+            <p className="mt-1 text-[16px]">{r.summary}</p>
+          </div>
+
+          {r.raw_untrusted && r.sanitized_output && (
+            <dl className="grid gap-x-8 gap-y-5 md:grid-cols-2">
+              <div>
+                <dt className="text-[14px] text-white/60">What the listing says</dt>
+                <dd className="mt-1 text-[#fca5a5]">{r.raw_untrusted}</dd>
+              </div>
+              <div>
+                <dt className="text-[14px] text-white/60">What the assistant receives</dt>
+                <dd className="mt-1 text-[#86efac]">{r.sanitized_output}</dd>
+              </div>
+            </dl>
+          )}
+
+          <div className="grid gap-x-8 gap-y-5 xl:grid-cols-2">
+            <Payload label="Sent" value={r.request_payload} />
+            <Payload label="Received" value={r.response_excerpt} />
+          </div>
+        </div>
+      )}
+    </section>
+  );
+}
+
+function Payload({ label, value }: { label: string; value: unknown }) {
+  return (
+    <div className="min-w-0">
+      <p className="text-[14px] text-white/60">{label}</p>
+      <pre tabIndex={0} aria-label={`${label} payload`} className="soft-scroll mt-1 max-h-80 overflow-auto border-t border-white/25 pt-2 text-[12.5px] leading-relaxed text-white/90 focus-visible:outline-white">
+        {JSON.stringify(value, null, 2)}
+      </pre>
     </div>
   );
 }

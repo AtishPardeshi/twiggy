@@ -7,13 +7,22 @@ services:
       - PORT=3000
       - NODE_ENV=production
       - DATABASE_PATH=/data/twiggy.db
+      # Number of reverse proxies in front of this container. Leave at 0 when it is reached directly.
+      - TRUST_PROXY=${TRUST_PROXY:-0}
+      - CORS_ORIGIN=${CORS_ORIGIN:-}
       - GEMINI_API_KEY=${GEMINI_API_KEY:-}
+      - GEMINI_MODEL=${GEMINI_MODEL:-}
       - GROQ_API_KEY=${GROQ_API_KEY:-}
+      - GROQ_MODEL=${GROQ_MODEL:-}
       - OPENROUTER_API_KEY=${OPENROUTER_API_KEY:-}
+      - OPENROUTER_MODEL=${OPENROUTER_MODEL:-}
       - OPENAI_API_KEY=${OPENAI_API_KEY:-}
+      - OPENAI_MODEL=${OPENAI_MODEL:-}
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
     volumes:
       - twiggy_data:/data
+    # Longer than the server's own 5 s limit for finishing open requests.
+    stop_grace_period: 10s
     restart: unless-stopped
 
 volumes:

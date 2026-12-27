@@ -1,21 +1,22 @@
-import React, { useEffect, useState } from 'react';
-import { Search, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useState } from 'react';
+import { Search } from 'lucide-react';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Input } from '@/components/ui/input';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
-import type { RestaurantView, UserProfile } from '../types';
-import { RestaurantMiniCard } from '../components/Cards';
+import type { ActiveRestrictions, RestaurantView, UserProfile } from '../types';
+import { RestaurantRow } from '../components/Cards';
+import { ErrorNote, rulesKey, rulesPhrase, sessionRules } from '../components/Primitives';
 
 const CUISINES = ['All', 'South Indian', 'North Indian', 'Biryani', 'Chinese', 'Street Food', 'Healthy', 'Desserts', 'Seafood'];
 
 export function ExplorePage({
   user,
+  rules,
   initialCuisine,
   onOpenRestaurant,
 }: {
   user: UserProfile;
+  rules: ActiveRestrictions;
   initialCuisine?: string;
   onOpenRestaurant: (restaurantId: string) => void;
 }) {
@@ -23,6 +24,7 @@ export function ExplorePage({
   const [cuisine, setCuisine] = useState(initialCuisine || 'All');
   const [sort, setSort] = useState('relevance');
   const [vegOnly, setVegOnly] = useState(false);
+  const [pureVeg, setPureVeg] = useState(false);
   const [jainOnly, setJainOnly] = useState(false);
   const [minRating, setMinRating] = useState(false);
   const [fastOnly, setFastOnly] = useState(false);
@@ -45,6 +47,7 @@ export function ExplorePage({
         q: query.trim() || undefined,
         cuisine: cuisine === 'All' ? undefined : cuisine,
         veg_only: vegOnly || undefined,
+        pure_veg: pureVeg || undefined,
         jain_only: jainOnly || undefined,
         min_rating: minRating ? 4 : undefined,
         max_eta: fastOnly ? 30 : undefined,
@@ -64,157 +67,162 @@ export function ExplorePage({
     const id = window.setTimeout(() => void load(), 120);
     return () => window.clearTimeout(id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user.city, user.diet, user.allergens, query, cuisine, sort, vegOnly, jainOnly, minRating, fastOnly, openOnly]);
+  }, [user.city, rulesKey(rules), query, cuisine, sort, vegOnly, pureVeg, jainOnly, minRating, fastOnly, openOnly]);
 
   const clearFilters = () => {
     setQuery('');
     setCuisine('All');
     setSort('relevance');
     setVegOnly(false);
+    setPureVeg(false);
     setJainOnly(false);
     setMinRating(false);
     setFastOnly(false);
     setOpenOnly(false);
   };
 
+  const filtered = Boolean(query) || cuisine !== 'All' || vegOnly || pureVeg || jainOnly || minRating || fastOnly || openOnly;
+  const firstLoad = loading && restaurants.length === 0;
+
+  const toggles = [
+    { label: 'Open now', on: openOnly, flip: () => setOpenOnly((v) => !v) },
+    { label: 'Under 30 min', on: fastOnly, flip: () => setFastOnly((v) => !v) },
+    { label: 'Rated 4.0 and up', on: minRating, flip: () => setMinRating((v) => !v) },
+    { label: 'Vegetarian dishes', on: vegOnly, flip: () => setVegOnly((v) => !v) },
+    { label: 'Pure veg kitchens', on: pureVeg, flip: () => setPureVeg((v) => !v) },
+    { label: 'Jain-friendly', on: jainOnly, flip: () => setJainOnly((v) => !v) },
+  ];
+
   return (
-    <div className="mx-auto max-w-[1280px] space-y-6 px-4 py-6 sm:px-6">
-      <div className="flex flex-col justify-between gap-4 sm:flex-row sm:items-end">
-        <div>
-          <h1 className="text-[26px] font-semibold text-[var(--ink)]">Explore restaurants in {user.city}</h1>
-          <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
-            Showing {restaurants.length} restaurant{restaurants.length === 1 ? '' : 's'} filtered for your {user.diet} profile
-            {user.allergens.length > 0 ? ` (no ${user.allergens.join(', ')})` : ''}.
-          </p>
-        </div>
+    <div className="mx-auto max-w-[1280px] px-4 pt-7 pb-20 sm:px-6 sm:pt-10">
+      <div className="grid grid-cols-1 gap-x-14 lg:grid-rows-[auto_1fr] lg:grid-cols-[216px_minmax(0,1fr)]">
+        <h1 className="display text-[38px] sm:text-[52px] lg:col-start-2">Restaurants in {user.city}</h1>
 
-        <div className="flex items-center gap-2">
-          <SlidersHorizontal className="h-4 w-4 text-[var(--ink-subtle)]" aria-hidden="true" />
-          <label htmlFor="sort-select" className="visually-hidden">Sort restaurants</label>
-          <select
-            id="sort-select"
-            value={sort}
-            onChange={(e) => setSort(e.target.value)}
-            className="rounded-lg border border-[var(--border-strong)] bg-[var(--surface)] px-3 py-2 text-[13px] font-medium text-[var(--ink)]"
-          >
-            <option value="relevance">Sort: Relevance</option>
-            <option value="rating">Sort: Rating</option>
-            <option value="delivery_time">Sort: Delivery time</option>
-            <option value="price_asc">Sort: Price low to high</option>
-            <option value="price_desc">Sort: Price high to low</option>
-          </select>
-        </div>
-      </div>
-
-      {/* Search + filter chips */}
-      <Card className="space-y-3 gap-0 border border-[var(--border)] bg-[var(--surface)] p-4 ring-0">
-        <search>
-          <div className="relative">
-            <Search className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-[var(--ink-subtle)]" aria-hidden="true" />
-            <Input
+        {/* Filters: a rail beside the list on desktop, two scrolling lines above it on a phone */}
+        <aside aria-label="Filters" className="mt-5 min-w-0 lg:sticky lg:top-20 lg:col-start-1 lg:row-span-2 lg:row-start-1 lg:mt-3 lg:self-start">
+          <search className="relative block">
+            <Search className="pointer-events-none absolute top-1/2 left-0 h-4 w-4 -translate-y-1/2 text-ink-subtle" aria-hidden="true" />
+            <input
               type="search"
+              aria-label="Search restaurants, cuisines or dishes"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Search by restaurant name, cuisine, or dish..."
-              className="h-10 border-[var(--border-strong)] bg-[var(--canvas)] pr-3 pl-10 text-[13.5px] focus-visible:border-[var(--ink)] focus-visible:bg-[var(--surface)]"
+              placeholder="Name or dish"
+              className="h-10 w-full border-b border-ink bg-transparent pl-7 text-[16px] placeholder:text-ink-subtle focus-visible:border-primary focus-visible:shadow-[0_1px_0_var(--primary)] focus-visible:outline-none"
             />
+          </search>
+
+          <fieldset className="mt-4 min-w-0 lg:mt-7">
+            <legend className="mb-1.5 hidden text-[14px] text-ink-subtle lg:block">Cuisine</legend>
+            <div className="soft-scroll -mx-4 flex gap-5 overflow-x-auto px-4 lg:mx-0 lg:block lg:px-0">
+              {CUISINES.map((c) => (
+                <label
+                  key={c}
+                  className={`relative flex min-h-9 shrink-0 cursor-pointer items-center border-b-2 text-[15px] has-focus-visible:outline-2 has-focus-visible:outline-ring lg:min-h-8 lg:border-b-0 lg:border-l-2 lg:pl-3 ${
+                    cuisine === c
+                      ? 'border-primary font-semibold text-ink'
+                      : 'border-transparent text-ink-muted hover:text-ink lg:border-border'
+                  }`}
+                >
+                  <input
+                    type="radio"
+                    name="cuisine"
+                    checked={cuisine === c}
+                    onChange={() => setCuisine(c)}
+                    className="visually-hidden"
+                  />
+                  {c === 'All' ? 'All cuisines' : c}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          <fieldset className="mt-3 min-w-0 lg:mt-7">
+            <legend className="mb-1.5 hidden text-[14px] text-ink-subtle lg:block">Only show</legend>
+            <div className="soft-scroll -mx-4 flex gap-5 overflow-x-auto px-4 lg:mx-0 lg:block lg:px-0">
+              {toggles.map((t) => (
+                <label key={t.label} className="flex min-h-9 shrink-0 cursor-pointer items-center gap-2 text-[15px] lg:min-h-8">
+                  <input type="checkbox" checked={t.on} onChange={t.flip} className="h-4 w-4 accent-primary" />
+                  {t.label}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+
+          {filtered && (
+            <button type="button" onClick={clearFilters} className="text-link mt-3 text-[15px] lg:mt-5">
+              Clear filters
+            </button>
+          )}
+        </aside>
+
+        <div className="mt-6 min-w-0 lg:col-start-2">
+          <div className="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-2 text-[15px] text-ink-muted">
+            <p aria-live="polite">
+              {firstLoad ? 'Loading restaurants' : `${restaurants.length} ${restaurants.length === 1 ? 'place' : 'places'}`}
+              <span className="text-ink-subtle"> · {rulesPhrase(rules)}</span>
+              {sessionRules(rules) && <span className="text-amber"> · Added in Genie chat: {sessionRules(rules)}</span>}
+            </p>
+            <label className="flex items-baseline gap-2">
+              Sort by
+              <select
+                value={sort}
+                onChange={(e) => setSort(e.target.value)}
+                className="cursor-pointer border-b border-border-strong bg-transparent py-1 font-medium text-ink"
+              >
+                <option value="relevance">Best match</option>
+                <option value="rating">Rating</option>
+                <option value="delivery_time">Delivery time</option>
+                <option value="price_asc">Price, low to high</option>
+                <option value="price_desc">Price, high to low</option>
+              </select>
+            </label>
           </div>
-        </search>
 
-        <div className="soft-scroll flex gap-2 overflow-x-auto pb-1">
-          {CUISINES.map((c) => (
-            <Button
-              key={c}
-              type="button"
-              variant={cuisine === c ? 'default' : 'secondary'}
-              size="xs"
-              onClick={() => setCuisine(c)}
-              className={`h-8 shrink-0 rounded-full px-3.5 text-[12px] font-medium ${
-                cuisine === c
-                  ? 'bg-[var(--ink)] text-white hover:bg-[var(--ink)]/90'
-                  : 'text-[var(--ink-muted)] hover:text-[var(--ink)]'
-              }`}
-            >
-              {c}
-            </Button>
-          ))}
-        </div>
+          {error && (
+            <div className="mt-4">
+              <ErrorNote onRetry={load}>{error}</ErrorNote>
+            </div>
+          )}
 
-        <div className="flex flex-wrap items-center gap-2 pt-1">
-          <FilterToggle active={openOnly} onClick={() => setOpenOnly((v) => !v)} label="Open now" />
-          <FilterToggle active={vegOnly} onClick={() => setVegOnly((v) => !v)} label="Pure veg" />
-          <FilterToggle active={jainOnly} onClick={() => setJainOnly((v) => !v)} label="Jain-friendly" />
-          <FilterToggle active={minRating} onClick={() => setMinRating((v) => !v)} label="Rating 4.0+" />
-          <FilterToggle active={fastOnly} onClick={() => setFastOnly((v) => !v)} label="Under 30 min" />
-          {(query || cuisine !== 'All' || vegOnly || jainOnly || minRating || fastOnly || openOnly) && (
-            <Button
-              type="button"
-              variant="link"
-              size="xs"
-              onClick={clearFilters}
-              className="ml-auto h-auto p-0 text-[12px] font-medium"
-            >
-              Reset filters
-            </Button>
+          <div
+            aria-hidden="true"
+            className="mt-4 hidden gap-x-4 px-2 pb-2 text-right text-[14px] text-ink-subtle md:grid md:grid-cols-[minmax(0,1fr)_56px_72px_88px_104px]"
+          >
+            <span className="text-left">Restaurant</span>
+            <span>Rating</span>
+            <span>Arrives</span>
+            <span>For two</span>
+            <span>Dishes</span>
+          </div>
+
+          {firstLoad ? (
+            <div className="space-y-px border-t border-ink pt-3" aria-hidden="true">
+              {Array.from({ length: 9 }, (_, i) => (
+                <Skeleton key={i} className="mb-4 h-12 w-full bg-surface-subtle" />
+              ))}
+            </div>
+          ) : restaurants.length === 0 && !error ? (
+            <div className="border-t border-ink py-12">
+              <p className="display text-[26px]">Nothing matches all of that</p>
+              <p className="mt-2 max-w-md text-ink-muted">
+                {pureVeg
+                  ? 'Pure veg kitchens have no egg, meat or fish on the menu at all. Turn that off to see places that also cook vegetarian food.'
+                  : 'Your food rules stay on. Loosen the cuisine, rating or time and try again.'}
+              </p>
+              <Button type="button" onClick={clearFilters} className="mt-5 h-10 px-4 text-[15px]">
+                Clear filters
+              </Button>
+            </div>
+          ) : (
+            <ul className={`mt-3 border-t border-ink transition-opacity md:mt-0 ${loading ? 'opacity-50' : ''}`}>
+              {restaurants.map((r) => (
+                <RestaurantRow key={r.id} restaurant={r} onOpen={onOpenRestaurant} />
+              ))}
+            </ul>
           )}
         </div>
-      </Card>
-
-      {error && (
-        <div role="alert" className="flex items-center justify-between rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
-          <span>{error}</span>
-          <Button type="button" variant="link" size="xs" onClick={load} className="h-auto p-0 font-semibold text-danger hover:text-danger">
-            Retry
-          </Button>
-        </div>
-      )}
-
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {[1, 2, 3, 4, 5, 6].map((i) => (
-            <Card key={i} className="gap-0 border border-[var(--border)] bg-[var(--surface)] py-0 ring-0">
-              <Skeleton className="aspect-[16/10] w-full rounded-none bg-[var(--surface-subtle)]" />
-              <div className="space-y-2 p-3">
-                <Skeleton className="h-4 w-2/3 bg-[var(--surface-subtle)]" />
-                <Skeleton className="h-3 w-1/2 bg-[var(--surface-subtle)]" />
-              </div>
-            </Card>
-          ))}
-        </div>
-      ) : restaurants.length === 0 ? (
-        <Card className="items-center gap-0 border border-[var(--border)] bg-[var(--surface)] py-14 text-center ring-0">
-          <p className="text-[15px] font-semibold text-[var(--ink)]">No restaurants match your filters</p>
-          <p className="mt-1 text-[13px] text-[var(--ink-muted)]">Try clearing a filter or broadening your search.</p>
-          <Button type="button" size="lg" onClick={clearFilters} className="mt-4 h-9 px-4 text-[13px] font-semibold">
-            Clear all filters
-          </Button>
-        </Card>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
-          {restaurants.map((r) => (
-            <RestaurantMiniCard key={r.id} restaurant={r} onInspect={onOpenRestaurant} />
-          ))}
-        </div>
-      )}
+      </div>
     </div>
-  );
-}
-
-function FilterToggle({ active, onClick, label }: { active: boolean; onClick: () => void; label: string }) {
-  return (
-    <Button
-      type="button"
-      variant="outline"
-      size="sm"
-      aria-pressed={active}
-      onClick={onClick}
-      className={`h-8 rounded-lg px-3 text-[12px] font-medium ${
-        active
-          ? 'border-primary bg-primary-soft text-primary hover:bg-primary-soft hover:text-primary'
-          : 'border-[var(--border-strong)] bg-[var(--surface)] text-[var(--ink-muted)] hover:text-[var(--ink)]'
-      }`}
-    >
-      {label}
-    </Button>
   );
 }

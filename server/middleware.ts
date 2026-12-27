@@ -30,12 +30,14 @@ export function requestLogger(req: Request, res: Response, next: NextFunction): 
 }
 
 /**
- * In-memory sliding-window rate limiter protecting auth, chat, and MCP endpoints.
+ * In-memory fixed-window rate limiter for the auth, API, chat and MCP endpoints. Counts per server process.
  */
 export function createRateLimiter(options: {
   windowMs: number;
   maxRequests: number;
   keyPrefix: string;
+  /** What to count by. Falls back to the client address when it returns nothing. */
+  key?: (req: Request) => string | undefined;
 }) {
   const buckets = new Map<string, { count: number; resetAt: number }>();
 
@@ -49,9 +51,8 @@ export function createRateLimiter(options: {
   cleanup.unref();
 
   return (req: Request, res: Response, next: NextFunction): void => {
-    // Allow automated local eval suites to run uninterrupted
     const ip = req.ip || req.socket.remoteAddress || 'unknown';
-    const key = `${options.keyPrefix}:${ip}`;
+    const key = `${options.keyPrefix}:${options.key?.(req) ?? ip}`;
     const now = Date.now();
     const existing = buckets.get(key);
 
@@ -83,5 +84,6 @@ export function securityHeaders(_req: Request, res: Response, next: NextFunction
   res.setHeader('X-Content-Type-Options', 'nosniff');
   res.setHeader('X-Frame-Options', 'SAMEORIGIN');
   res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+  if (_req.secure) res.setHeader('Strict-Transport-Security', 'max-age=15552000');
   next();
 }

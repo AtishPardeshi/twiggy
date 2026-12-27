@@ -1,4 +1,5 @@
 import type {
+  ActiveRestrictions,
   CartView,
   DishView,
   GroupOrderView,
@@ -87,8 +88,8 @@ export const api = {
   loginWithGoogle: (credential: string) =>
     apiFetch<{ token: string; user: UserProfile; is_new_user: boolean }>(
       '/api/auth/google',
+      // Sent with the current session, which is how an existing password account proves it may be linked
       { method: 'POST', body: JSON.stringify({ credential }) },
-      null,
     ),
 
   login: (email: string, password: string) =>
@@ -115,6 +116,8 @@ export const api = {
     ),
 
   getProfile: () => apiFetch<{ user: UserProfile; token: string }>('/api/profile'),
+
+  getRestrictions: () => apiFetch<{ restrictions: ActiveRestrictions }>('/api/restrictions'),
 
   updateProfile: (
     payload: Partial<
@@ -200,13 +203,13 @@ export const api = {
 
   placeOrder: (
     confirmation_id: string,
-    high_value_confirmed?: boolean,
+    high_value_confirmation_id?: string,
     payment_method?: PaymentMethod,
     special_instructions?: string,
   ) =>
     apiFetch<{ order: OrderView }>('/api/orders', {
       method: 'POST',
-      body: JSON.stringify({ confirmation_id, high_value_confirmed, payment_method, special_instructions }),
+      body: JSON.stringify({ confirmation_id, high_value_confirmation_id, payment_method, special_instructions }),
     }),
 
   listOrders: () => apiFetch<{ orders: OrderView[] }>('/api/orders'),
@@ -249,11 +252,11 @@ export const api = {
       null,
     ),
 
-  importGroup: (code: string) =>
+  importGroup: (code: string, replace_cart = false) =>
     apiFetch<{
       cart: CartView;
       skipped: Array<{ dish_name: string; participant_name: string; reason: string }>;
-    }>(`/api/group/${encodeURIComponent(code)}/import`, { method: 'POST' }),
+    }>(`/api/group/${encodeURIComponent(code)}/import`, { method: 'POST', body: JSON.stringify({ replace_cart }) }),
 
   getSafeSwaps: (restaurantId: string, dishId: string) =>
     apiFetch<{ alternatives: DishView[] }>(

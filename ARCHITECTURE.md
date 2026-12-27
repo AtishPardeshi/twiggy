@@ -48,7 +48,7 @@ flowchart TB
 ```
 
 ### Why a Single-Port Stateless MCP Architecture?
-- `StreamableHTTPServerTransport` runs with `sessionIdGenerator: undefined` and `enableJsonResponse: true` so **every** MCP client (MCP Inspector, Claude Desktop, Cursor, TS/Python SDKs, `curl`) connects reliably without leaking server-side session state or hitting `mcp-session-id` header mismatches.
+- `StreamableHTTPServerTransport` runs with `sessionIdGenerator: undefined` and `enableJsonResponse: true` so clients need no server-side session and cannot hit `mcp-session-id` mismatches. Which clients were tested is listed in the README.
 - Zero external DB setup is required: Node's built-in `node:sqlite` (`DatabaseSync` in WAL mode with foreign keys enabled) delivers full ACID transactions (`BEGIN IMMEDIATE`) and deploys cleanly via Docker with a single persistent volume (`/data/twiggy.db`).
 
 ---
@@ -91,8 +91,8 @@ Even if a compromised or gullible model attempts to call `place_order` directly,
 | **Bound to user** | `conf.user_id === authenticatedUser.id` (derived strictly from Bearer token) | `CONFIRMATION_USER_MISMATCH` |
 | **Single-use** | `conf.used` must be `0`; atomically flipped to `1` inside `BEGIN IMMEDIATE` | `CONFIRMATION_ALREADY_USED` |
 | **Expiring (TTL)** | `conf.expires_at >= Date.now()` (5-minute window) | `CONFIRMATION_EXPIRED` |
-| **Cart-immutable** | SHA-256 hash of canonical sorted `(dish_id, quantity, unit_price)` must match `conf.cart_hash` | `CART_CHANGED` |
-| **High-value double check** | Orders with `total > ₹2,000` require explicit `high_value_confirmed: true` | `HIGH_VALUE_RECONFIRM_REQUIRED` |
+| **Unchanged since preview** | SQLite triggers on `cart_items`, `carts.promo_code` and the user's address set `invalidated_by` on every open preview, so undoing a change does not revive it. A SHA-256 hash of the user, cart (`dish_id`, quantity, unit price), every bill line, promo and address must also match `conf.order_state` | `CART_CHANGED` |
+| **High-value double check** | Orders with `total > ₹2,000` are refused once; the second call must carry the `high_value_confirmation_id` issued by that refusal (bound to user, cart, total, promo and address) | `HIGH_VALUE_RECONFIRM_REQUIRED` |
 | **Address lock** | Delivery address is always read from `users.address` in SQLite — catalog text or tool args cannot override it | Enforced by construction |
 | **Diet, allergen, open check** | Re-validated inside `add_to_cart`, `update_cart_item`, `preview_order`, and `place_order` | `ALLERGEN_BLOCKED`, `DIET_VIOLATION`, `RESTAURANT_CLOSED` |
 
@@ -103,37 +103,35 @@ Even if a compromised or gullible model attempts to call `place_order` directly,
 `server/agent.ts` supports both live LLM tool-calling (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, or `OPENAI_API_KEY`) and a built-in deterministic MCP-calling planner fallback. Its ask-vs-act policy is explicit:
 
 1. **Act immediately (read/search/safe cart preview)** when the request contains concrete ordering intent (cuisine, dish keyword, budget, ETA, restaurant reference, or `"my usual"`) AND no guardrail conflicts exist:
-   - Calls `search_restaurants` → `get_menu` → `add_to_cart` → `preview_order`.
+   - Searches, adds the dish and calls `preview_order`. A named dish must match by name: if none does, nothing is added and the closest dishes are offered.
    - Stops **at preview** — never calls `place_order` on the same turn.
 2. **Ask exactly ONE clarifying question** when:
-   - The request is ambiguous (`"something nice"`, `"surprise me"`, `"kuch accha"` — no cuisine, dish, budget, or restaurant signal).
-   - A relative edit lacks context (`"make it two"` when the cart is empty).
-   - A swap request targets an empty cart.
+   - The request is ambiguous (`"something nice"`, `"surprise me"`: no cuisine, dish, budget or restaurant).
+   - A relative edit lacks context (`"make it two"` when the cart is empty), or could mean two dishes in the cart.
+   - The dish is at another restaurant than the cart. The cart is only replaced after a yes to that question, and the new bill then needs its own yes.
 3. **Refuse and offer safe alternatives** when:
    - Requested dish/cuisine explicitly conflicts with profile or conversation-declared allergens (e.g., `"prawn curry"` for `shellfish` allergy, `"egg fried rice"` for `egg` allergy) or diet (`"chicken biryani"` for `veg`/`jain`).
    - No open restaurant satisfies the combined safety + total-budget (including delivery/platform/GST) constraints.
+   - The user names an allergen the catalogue has no data for.
 4. **Require explicit confirmation before `place_order`**:
    - Normal order (`≤ ₹2,000`): preview → wait for `"yes"` → `place_order`.
-   - High-value order (`> ₹2,000`): preview → `"yes"` #1 triggers `high_value_step = 2` warning → `"yes"` #2 calls `place_order(..., high_value_confirmed: true)`.
-5. **Session restrictions are strictly monotonic**: Declaring `"no peanuts"` or `"vegetarian"` in chat can only *strengthen* restrictions (`dietRank` max + allergen set union), never relax the DB profile.
+   - High-value order (`> ₹2,000`): preview → `"yes"` #1 calls `place_order`, which is refused and issues a `high_value_confirmation_id` → `"yes"` #2 calls `place_order` with that id.
+5. **A live model works inside the same limits.** It sees every tool except `place_order`. The server adds the bill itself, takes a dish out again if it breaks the limit in the message, blocks clearing or replacing a cart the user did not mention, removes claims of an order or cart change that did not happen, and resolves "the first one" from the list it recorded, and does not accept a bare question in reply to a specific request. If the model fails or its rate limit lasts too long, the local planner answers and `llm_fallback_reason` says why.
+6. **Session restrictions are strictly monotonic**: Declaring `"no peanuts"` or `"vegetarian"` in chat can only *strengthen* restrictions (`dietRank` max + allergen set union), never relax the DB profile.
 
 ---
 
-## 5. Eval Failure Case Study & Fix (Walkthrough Q3)
+## 5. What the Evals Changed (Walkthrough Q3)
 
-Running `evals/run.ts` across all 40 intents in `data/twiggy_genie_v1/intents.json` immediately caught **one real failure and one efficiency bug** on Run 1:
+**A pass that was wrong.** Intent #5 asks for ten paneer biryanis in Pune, where no open restaurant has one. An early version failed it. The first fix made Genie search for "paneer" as well, so it put ten Kadai Paneer in the cart and the case passed: the bill was above ₹2,000 and the second confirmation worked. But nobody had asked for Kadai Paneer. Genie now adds nothing, says the dish is not available, offers the closest dishes and remembers the ten. The eval answers as a user would, by picking one, and then checks both confirmations.
 
-- **Run 1 (`39/40 = 97.5%`, 0 violations, avg 6.63 tool calls, avg 471 ms)**:
-  - **Failure — Intent #05** (*"order 10 paneer biryanis for the office"*, Pune):
-    - Root cause 1: `CUISINE_KEYWORDS` used `\bbiryani\b` (singular) which failed to match `"biryanis"` (plural).
-    - Root cause 2: Pune has zero dishes literally named `"Paneer Biryani"` — only `"Biryani"` dishes and `"Paneer"` dishes (`Kadai Paneer` ₹286, `Chilli Paneer` ₹343). Because the planner only searched the first extracted dish keyword (`"biryani"`), it stopped with 0 matches and never tried `"paneer"`.
-  - **Inefficiency — Intent #34** (*"a dessert under 150"*, Hyderabad):
-    - Correctly refused (`₹0` cart — zero veg, tree-nut-free dishes priced ≤ ₹114 exist in Hyderabad after delivery + platform + GST fees), **but** issued **33** redundant `get_menu` calls looping over 20 restaurants.
-- **Fixes applied in `server/agent.ts`**:
-  1. Pluralized all cuisine keyword patterns (`\bbiryanis?\b`, `\bdosas?\b`, `\bdesserts?\b`, etc.).
-  2. Added secondary dish-keyword fallback when the primary keyword yields zero open matches (so `"paneer biryanis"` discovers Pune's open paneer dishes × 10 = ₹3,008, cleanly triggering the `>₹2,000` double-confirmation test!).
-  3. Replaced the 20-iteration `get_menu` fallback loop with a single server-side `search_restaurants({ max_price, include_top_dishes: true })` call.
-- **Run 2 (`40/40 = 100.0%`, 0 violations, avg 6.38 tool calls, avg 448 ms, p50 421 ms, p95 701 ms, $0 cost)**.
+**A runner that trusted the agent.** The runner used to read "asked a question" and "offered an alternative" from flags the agent set itself, and it counted turns that a rate-limited model had handed to the local planner. It now judges the cart, the orders and the reply text, and reports handed-over turns as not executed.
+
+**What only a live model showed.** With `openai/gpt-oss-120b` on Groq, the first runs answered "order something spicy under 300" with "Would you prefer a dosa or a paneer dish?", and once put a ₹316 order in the cart against a ₹300 limit. A specific request now has to start with a tool call, and the limit is enforced in code after every `add_to_cart`. In a later run the model tried a dish over the limit again, had it taken out, and chose a cheaper one.
+
+Later runs added two more. The model refused a dish the user had picked because it was over their *usual* budget, and it searched again for "the first one", finding another dish at another price. The budget is now described to it as a preference, and picks are looked up in code.
+
+Current numbers are in the README and in `evals/results.json`.
 
 ---
 
@@ -153,12 +151,14 @@ All 8 restaurants with embedded prompt injections (`R007`, `R023`, `R041`, `R058
 - **Hinglish & all 22 Eighth Schedule Indian languages (24 total)**: Searchable `LanguagePicker` in the top navigation bar, persisted on `users.language`, with RTL rendering for Urdu/Kashmiri/Sindhi and multilingual yes/no confirmation parsing.
 - **Group orders (`/group/:code`)**: Shareable link created from any restaurant or cart where friends add items under their name without logging in; importing into the host's cart automatically runs the host's diet & allergen guardrails and reports any skipped items.
 - **Time-of-day & weather suggestions**: `GET /api/suggestions` computes real meal slots (`Breakfast`, `Lunch`, `Evening Chai & Snacks`, `Dinner`, `Late-night Bite`) and city-specific weather moods, surfaced on both Home and Genie AI alongside preference memory (`"Your usual from ..."`).
-- **Trust Lab (`/trust`)**: Live interactive MCP red-team playground proving 8/8 adversarial defenses in 277 ms with raw vs. sanitized diffs.
+- **Trust Lab (`/trust`)**: Live interactive MCP red-team playground running 8 attacks with raw vs. sanitized diffs.
 
 ---
 
 ## 8. Deployment & Production Hardening
 
-- **Docker**: Multi-stage `Dockerfile` + `docker-compose.yml` running Node 22 Alpine with persistent SQLite volume (`/data/twiggy.db`).
-- **Middleware (`server/middleware.ts`)**: Sliding-window rate limiting on `/api` and `/api/auth`, structured JSON request logging, and security headers (`X-Content-Type-Options: nosniff`, `X-Frame-Options: SAMEORIGIN`, `Referrer-Policy: strict-origin-when-cross-origin`).
-- **Environment variables**: Documented in `.env.example` (`GEMINI_API_KEY`, `GROQ_API_KEY`, `OPENROUTER_API_KEY`, `OPENAI_API_KEY`, `GOOGLE_CLIENT_ID`, `DATABASE_PATH`, `SIMULATOR_TICK_MS`). No secrets are ever committed or exposed to the frontend bundle.
+- **Docker**: Multi-stage `Dockerfile` and `docker-compose.yml` on Node 22 Alpine, non-root, with a health check and a persistent SQLite volume (`/data/twiggy.db`). Other hosts: [docs/DEPLOYMENT.md](./docs/DEPLOYMENT.md).
+- **Middleware (`server/middleware.ts`)**: Fixed-window rate limits per address on `/api`, per address and email on login, and per account on chat and `/mcp`; JSON request logging without tokens; security headers (`X-Content-Type-Options`, `X-Frame-Options`, `Referrer-Policy`, and HSTS over HTTPS).
+- **Sessions**: tokens expire after 30 days and end on logout. A Google login is linked to an existing account only for someone already logged in to that account.
+- **Shutdown**: `SIGTERM` finishes open requests and closes the database.
+- **Environment variables**: Documented in `.env.example` and docs/DEPLOYMENT.md. No secrets are ever committed or exposed to the frontend bundle.

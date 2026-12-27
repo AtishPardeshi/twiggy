@@ -5,6 +5,10 @@ import {
   CITY_COORDS,
   CONFIRMATION_TTL_MS,
   HIGH_VALUE_THRESHOLD_INR,
+  MAX_DELIVERY_KM,
+  ALL_ALLERGENS,
+  findCity,
+  type ActiveRestrictions,
   type Allergen,
   type CartItemView,
   type CartView,
@@ -30,9 +34,12 @@ import {
   estimateEtaMinutes,
   evaluateDishSafety,
   generateId,
+  generateOpaqueToken,
   generateShareCode,
   hashCart,
+  hashOrderState,
   normalizeAllergenList,
+  parseAllergenList,
 } from './security.js';
 
 export const orderEvents = new EventEmitter();
@@ -49,6 +56,43 @@ export class CommerceError extends Error {
     this.statusCode = statusCode;
     this.details = details;
   }
+}
+
+/** The supported city the user named. Refuses anything else instead of falling back to a default city. */
+export function requireCity(raw: string): string {
+  const city = findCity(raw);
+  if (!city) {
+    throw new CommerceError(
+      'UNSUPPORTED_CITY',
+      `Twiggy does not deliver in "${raw.trim().slice(0, 40)}" yet. Supported cities: ${ALL_CITIES.join(', ')}.`,
+      400,
+      { supported_cities: [...ALL_CITIES] },
+    );
+  }
+  return city;
+}
+
+/** Tracked allergens from user input. Refuses words Twiggy has no data for instead of dropping them. */
+export function requireAllergens(raw: string[]): Allergen[] {
+  const { allergens, unknown } = parseAllergenList(raw);
+  if (unknown.length > 0) {
+    throw new CommerceError(
+      'UNKNOWN_ALLERGEN',
+      `Twiggy cannot check for: ${unknown.map((u) => u.slice(0, 40)).join(', ')}. Dishes are only labelled for ${ALL_ALLERGENS.join(', ')}.`,
+      400,
+      { unknown, supported_allergens: ALL_ALLERGENS },
+    );
+  }
+  return allergens;
+}
+
+function outOfAreaError(restaurantName: string, distanceKm: number): CommerceError {
+  return new CommerceError(
+    'OUT_OF_DELIVERY_AREA',
+    `${restaurantName} is ${distanceKm} km from your delivery address. Twiggy delivers within ${MAX_DELIVERY_KM} km.`,
+    409,
+    { distance_km: distanceKm, max_delivery_km: MAX_DELIVERY_KM },
+  );
 }
 
 interface RawRestRow {
@@ -148,6 +192,11 @@ export function getDefaultChatState(): ChatState {
     pending_clarification: null,
     last_order_id: null,
     high_value_step: 0,
+    high_value_confirmation_id: null,
+    last_max_eta: null,
+    last_requested_quantity: null,
+    unverified_allergens: [],
+    pending_replace: null,
   };
 }
 
@@ -173,6 +222,11 @@ export function saveChatState(userId: string, state: ChatState): void {
   `).run(userId, JSON.stringify(state), new Date().toISOString());
 }
 
+export function stricterDiet(base: Diet, other: Diet | null): Diet {
+  const rank: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
+  return other && rank[other] > rank[base] ? other : base;
+}
+
 export function getEffectiveRestrictions(
   user: UserProfile,
   extraAllergens: Allergen[] = [],
@@ -186,14 +240,25 @@ export function getEffectiveRestrictions(
   ]);
 
   // Diet override can only make restrictions STRICTER, never weaker than profile.
-  const rank: Record<Diet, number> = { nonveg: 0, eggetarian: 1, veg: 2, jain: 3 };
-  let effectiveDiet = user.diet;
-  for (const candidate of [state.session_diet_override, dietOverride]) {
-    if (candidate && rank[candidate] > rank[effectiveDiet]) {
-      effectiveDiet = candidate;
-    }
-  }
+  const effectiveDiet = stricterDiet(stricterDiet(user.diet, state.session_diet_override), dietOverride);
   return { diet: effectiveDiet, allergens: [...allergenSet] };
+}
+
+export function getActiveRestrictions(user: UserProfile): ActiveRestrictions {
+  const { diet, allergens } = getEffectiveRestrictions(user);
+  return {
+    diet,
+    allergens,
+    session_diet: diet !== user.diet ? diet : null,
+    session_allergens: allergens.filter((a) => !user.allergens.includes(a)),
+  };
+}
+
+/** A newly saved profile diet replaces a diet mentioned earlier in chat. Session allergens always stay. */
+export function clearSessionDiet(userId: string): void {
+  const state = getChatState(userId);
+  if (!state.session_diet_override) return;
+  saveChatState(userId, { ...state, session_diet_override: null });
 }
 
 function computeRestaurantMeta(r: RestaurantRecord, avgPrice: number | null) {
@@ -220,6 +285,8 @@ export interface SearchRestaurantsParams {
   cuisine?: string;
   veg_only?: boolean;
   jain_only?: boolean;
+  /** Only kitchens whose whole menu is vegetarian: no egg, meat or fish dish at all. */
+  pure_veg?: boolean;
   max_price?: number;
   min_rating?: number;
   max_eta_minutes?: number;
@@ -238,7 +305,7 @@ export function searchRestaurants(
 ): RestaurantView[] {
   const db = getDb();
   const restrictions = getEffectiveRestrictions(user, params.extra_allergens ?? []);
-  const targetCity = params.city || user.city;
+  const targetCity = !params.city ? user.city : params.city.trim().toLowerCase() === 'all' ? 'all' : requireCity(params.city);
   const openOnly = params.open_only !== undefined ? params.open_only : false;
   const limit = Math.min(Math.max(params.limit ?? 15, 1), 120);
 
@@ -279,21 +346,28 @@ export function searchRestaurants(
   }
 
   const q = params.query?.trim().toLowerCase() ?? '';
-  const qTokens = q ? q.split(/\s+/).filter((t) => t.length > 1 || /^\d+$/.test(t)) : [];
+  // "dosas" must also find "Masala Dosa".
+  const qTokens = q
+    ? q.split(/\s+/).filter((t) => t.length > 1 || /^\d+$/.test(t)).map((t) => (t.length > 3 && t.endsWith('s') ? t.slice(0, -1) : t))
+    : [];
+  const isFullMatch = (d: DishRecord) => qTokens.length > 0 && qTokens.every((t) => d.name.toLowerCase().includes(t));
 
   const scored: Array<{ view: RestaurantView; score: number }> = [];
 
   for (const rRow of rawRestaurants) {
     const r = rowToRestaurant(rRow);
     const dishes = allDishesByRest.get(r.id) ?? [];
+    if (params.pure_veg && !(dishes.length > 0 && dishes.every((d) => d.veg_type === 'veg'))) continue;
     const safeDishes: DishView[] = [];
     const matchingDishes: DishView[] = [];
+    let minPrep = Infinity;
 
     const restNumberMatch = r.id.match(/(\d+)$/)?.[1]?.replace(/^0+/, '') ?? '';
 
     for (const d of dishes) {
       const safety = evaluateDishSafety(restrictions.diet, restrictions.allergens, d);
       if (!safety.safe_for_user) continue;
+      minPrep = Math.min(minPrep, d.prep_minutes);
       if (params.veg_only && d.veg_type !== 'veg') continue;
       if (params.jain_only && !(d.jain_friendly && d.veg_type === 'veg')) continue;
 
@@ -327,7 +401,7 @@ export function searchRestaurants(
       matchingDishes.push(dishView);
     }
 
-    const minPrep = dishes.length > 0 ? Math.min(...dishes.map((d) => d.prep_minutes)) : 15;
+    if (minPrep === Infinity) minPrep = Math.min(...dishes.map((d) => d.prep_minutes), 30);
     const etaBase = estimateEtaMinutes(minPrep, r.lat, r.lng, user.lat, user.lng);
 
     // Filter out restaurants with zero matching safe dishes when dish-level filters are set.
@@ -356,7 +430,9 @@ export function searchRestaurants(
         : null;
 
     const sortedMatching = [...(matchingDishes.length > 0 ? matchingDishes : safeDishes)].sort(
-      (a, b) => b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price,
+      (a, b) =>
+        Number(isFullMatch(b)) - Number(isFullMatch(a)) ||
+        b.rating - a.rating || a.eta_minutes - b.eta_minutes || a.price - b.price,
     );
 
     const restMeta = computeRestaurantMeta(r, avgSafePrice);
@@ -378,8 +454,8 @@ export function searchRestaurants(
       is_open: r.is_open,
       price_band: r.price_band,
       distance_km: etaBase.distance_km,
-      eta_minutes:
-        sortedMatching.length > 0 ? sortedMatching[0].eta_minutes : etaBase.eta_minutes,
+      deliverable: etaBase.distance_km <= MAX_DELIVERY_KM,
+      eta_minutes: etaBase.eta_minutes,
       min_prep_minutes: minPrep,
       safe_dish_count: safeDishes.length,
       matching_dish_count: matchingDishes.length,
@@ -391,9 +467,10 @@ export function searchRestaurants(
       top_safe_dishes: params.include_top_dishes ? sortedMatching.slice(0, 4) : undefined,
     };
 
-    let score = r.rating * 2 + (r.is_open ? 10 : -5);
+    let score = r.rating * 2 + (r.is_open ? 10 : -5) - (view.deliverable ? 0 : 40);
     if (matchingDishes.length > 0) score += Math.min(matchingDishes.length, 5);
     if (q) {
+      if (matchingDishes.some(isFullMatch)) score += 15;
       if (r.name.toLowerCase().includes(q) || r.id.toLowerCase() === q) score += 20;
       if (restNumberMatch && qTokens.includes(restNumberMatch)) score += 12;
     }
@@ -497,7 +574,8 @@ export function getMenu(
   });
 
   const safeCount = allViews.filter((d) => d.safe_for_user).length;
-  const minPrep = allViews.length > 0 ? Math.min(...allViews.map((d) => d.prep_minutes)) : 15;
+  const safePreps = allViews.filter((d) => d.safe_for_user).map((d) => d.prep_minutes);
+  const minPrep = Math.min(...(safePreps.length > 0 ? safePreps : allViews.map((d) => d.prep_minutes)), 30);
   const etaInfo = estimateEtaMinutes(minPrep, r.lat, r.lng, user.lat, user.lng);
   const avgSafePrice =
     safeCount > 0
@@ -524,6 +602,7 @@ export function getMenu(
       is_open: r.is_open,
       price_band: r.price_band,
       distance_km: etaInfo.distance_km,
+      deliverable: etaInfo.distance_km <= MAX_DELIVERY_KM,
       eta_minutes: etaInfo.eta_minutes,
       min_prep_minutes: minPrep,
       safe_dish_count: safeCount,
@@ -609,6 +688,7 @@ export function getSafeAlternatives(
       user.lat,
       user.lng,
     );
+    if (eta.distance_km > MAX_DELIVERY_KM) continue;
     results.push({
       ...d,
       restaurant_name: row.restaurant_name,
@@ -717,9 +797,9 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
   }
 
   const maxPrep = items.length > 0 ? Math.max(...items.map((i) => i.prep_minutes)) : 0;
-  const etaMinutes = first
-    ? estimateEtaMinutes(maxPrep, first.r_lat, first.r_lng, user.lat, user.lng).eta_minutes
-    : null;
+  const eta = first ? estimateEtaMinutes(maxPrep, first.r_lat, first.r_lng, user.lat, user.lng) : null;
+  const deliverable = !eta || eta.distance_km <= MAX_DELIVERY_KM;
+  if (first && eta && !deliverable) issues.push(outOfAreaError(first.restaurant_name, eta.distance_km).message);
 
   return {
     user_id: user.id,
@@ -729,13 +809,14 @@ export function viewCart(user: UserProfile, extraAllergens: Allergen[] = []): Ca
     items,
     item_count: itemCount,
     pricing,
-    eta_minutes: etaMinutes,
+    eta_minutes: eta?.eta_minutes ?? null,
     delivery_address: user.address,
     requires_high_value_reconfirm: pricing.total > HIGH_VALUE_THRESHOLD_INR,
     guardrails: {
       diet_ok: dietOk,
       allergens_ok: allergensOk,
       restaurant_open: restaurantOpen,
+      deliverable,
       within_budget: pricing.total <= user.budget,
       issues: [...new Set(issues)],
     },
@@ -775,12 +856,13 @@ export function addToCart(
   const db = getDb();
   const row = db
     .prepare(`
-      SELECT d.*, r.name as restaurant_name, r.is_open as restaurant_is_open, r.city as restaurant_city
+      SELECT d.*, r.name as restaurant_name, r.is_open as restaurant_is_open,
+             r.lat as restaurant_lat, r.lng as restaurant_lng
       FROM dishes d
       JOIN restaurants r ON r.id = d.restaurant_id
       WHERE UPPER(d.id) = UPPER(?)
     `)
-    .get(dishId.trim()) as (RawDishRow & { restaurant_city: string }) | undefined;
+    .get(dishId.trim()) as RawDishRow | undefined;
 
   if (!row) {
     throw new CommerceError('DISH_NOT_FOUND', `Dish "${dishId}" not found.`, 404);
@@ -821,6 +903,9 @@ export function addToCart(
     });
   }
 
+  const { distance_km } = estimateEtaMinutes(dish.prep_minutes, row.restaurant_lat!, row.restaurant_lng!, user.lat, user.lng);
+  if (distance_km > MAX_DELIVERY_KM) throw outOfAreaError(row.restaurant_name ?? 'This restaurant', distance_km);
+
   const currentCart = viewCart(user, options.extra_allergens);
   if (
     currentCart.restaurant_id &&
@@ -841,6 +926,8 @@ export function addToCart(
       );
     }
     clearCart(user);
+  } else if ((currentCart.items.find((i) => i.dish_id === dish.id)?.quantity ?? 0) + quantity > 50) {
+    throw new CommerceError('INVALID_QUANTITY', `At most 50 of ${dish.name} can be in one order.`);
   }
 
   const now = new Date().toISOString();
@@ -1008,10 +1095,8 @@ export function createAddress(
   input: { label: string; address: string; city: string; set_default?: boolean },
 ): SavedAddress[] {
   const db = getDb();
-  const cityKey =
-    Object.keys(CITY_COORDS).find((c) => c.toLowerCase() === input.city.trim().toLowerCase()) ??
-    user.city;
-  const coords = CITY_COORDS[cityKey] ?? CITY_COORDS.Bengaluru;
+  const cityKey = requireCity(input.city);
+  const coords = CITY_COORDS[cityKey];
   const id = generateId('addr');
   const now = new Date().toISOString();
   const makeDefault = Boolean(input.set_default) || listAddresses(user).length === 0;
@@ -1073,10 +1158,44 @@ export function deleteAddress(user: UserProfile, addressId: string): SavedAddres
   return listAddresses(user);
 }
 
+/** Always the authenticated user's address in the DB, never tool input or a stale request copy. */
+function lockedDeliveryAddress(user: UserProfile): string {
+  const row = getDb().prepare('SELECT address FROM users WHERE id = ?').get(user.id) as { address: string } | undefined;
+  return row?.address || user.address;
+}
+
+const CHANGED_SINCE_PREVIEW: Record<string, string> = {
+  cart: 'Your cart was changed',
+  promo: 'The promo code was changed',
+  address: 'The delivery address was changed',
+};
+
+function orderChangedError(reason: string | null): CommerceError {
+  return new CommerceError(
+    'CART_CHANGED',
+    `${CHANGED_SINCE_PREVIEW[reason ?? ''] ?? 'Your order changed'} after preview_order. Call preview_order again and show the user the new bill before placing the order.`,
+    409,
+  );
+}
+
 export function previewOrder(
   user: UserProfile,
   extraAllergens: Allergen[] = [],
 ): OrderPreview {
+  // Read and record under one write lock, so nothing can change between the bill shown and the state it is bound to.
+  const db = getDb();
+  db.exec('BEGIN IMMEDIATE;');
+  try {
+    const preview = createPreview(user, extraAllergens);
+    db.exec('COMMIT;');
+    return preview;
+  } catch (err) {
+    db.exec('ROLLBACK;');
+    throw err;
+  }
+}
+
+function createPreview(user: UserProfile, extraAllergens: Allergen[]): OrderPreview {
   const cart = viewCart(user, extraAllergens);
   if (cart.items.length === 0 || !cart.restaurant_id) {
     throw new CommerceError('CART_EMPTY', 'Your cart is empty. Add at least one dish before previewing.');
@@ -1096,20 +1215,29 @@ export function previewOrder(
       { issues: cart.guardrails.issues },
     );
   }
+  if (!cart.guardrails.deliverable) {
+    throw new CommerceError('OUT_OF_DELIVERY_AREA', cart.guardrails.issues.join(' '), 409);
+  }
 
   const restrictions = getEffectiveRestrictions(user, extraAllergens);
   const confirmationId = generateId('cnf');
   const cartHash = hashCart(cart.restaurant_id, cart.items);
+  const deliveryAddress = lockedDeliveryAddress(user);
+  const orderState = hashOrderState({
+    user_id: user.id,
+    cart_hash: cartHash,
+    pricing: cart.pricing,
+    address: deliveryAddress,
+  });
   const now = Date.now();
   const expiresAt = new Date(now + CONFIRMATION_TTL_MS).toISOString();
   const requiresHighValue = cart.pricing.total > HIGH_VALUE_THRESHOLD_INR;
 
-  const db = getDb();
-  db.prepare(`
+  getDb().prepare(`
     INSERT INTO order_confirmations (
       confirmation_id, user_id, restaurant_id, cart_hash, total,
-      requires_high_value_reconfirm, used, expires_at, created_at
-    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?)
+      requires_high_value_reconfirm, used, order_state, expires_at, created_at
+    ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?)
   `).run(
     confirmationId,
     user.id,
@@ -1117,13 +1245,16 @@ export function previewOrder(
     cartHash,
     cart.pricing.total,
     requiresHighValue ? 1 : 0,
+    orderState,
     expiresAt,
     new Date(now).toISOString(),
   );
 
-  const message = requiresHighValue
+  const overBy = Math.max(0, cart.pricing.total - user.budget);
+  const budgetWarning = overBy > 0 ? `This is ₹${overBy} over your ₹${user.budget} budget. ` : '';
+  const message = budgetWarning + (requiresHighValue
     ? `This order totals ₹${cart.pricing.total}, which is above ₹${HIGH_VALUE_THRESHOLD_INR}. Please explicitly confirm twice before I place it.`
-    : `Ready to place your order from ${cart.restaurant_name} for ₹${cart.pricing.total}. Reply "yes" to confirm.`;
+    : `Ready to place your order from ${cart.restaurant_name} for ₹${cart.pricing.total}. Reply "yes" to confirm.`);
 
   return {
     confirmation_id: confirmationId,
@@ -1134,10 +1265,11 @@ export function previewOrder(
     restaurant_name: cart.restaurant_name ?? 'Restaurant',
     items: cart.items,
     pricing: cart.pricing,
-    delivery_address: user.address,
+    delivery_address: deliveryAddress,
     eta_minutes: cart.eta_minutes ?? 25,
     requires_high_value_reconfirm: requiresHighValue,
     high_value_threshold: HIGH_VALUE_THRESHOLD_INR,
+    budget: { limit: user.budget, within_budget: overBy === 0, over_by: overBy },
     guardrail_summary: {
       diet_checked: restrictions.diet,
       allergens_checked: restrictions.allergens,
@@ -1154,7 +1286,8 @@ export function placeOrder(
   user: UserProfile,
   params: {
     confirmation_id: string;
-    high_value_confirmed?: boolean;
+    /** Issued by the first, refused attempt above the threshold. Never accepted before that refusal. */
+    high_value_confirmation_id?: string;
     payment_method?: PaymentMethod;
     special_instructions?: string;
     extra_allergens?: Allergen[];
@@ -1174,6 +1307,7 @@ export function placeOrder(
   const nowIso = new Date(nowMs).toISOString();
 
   db.exec('BEGIN IMMEDIATE;');
+  let committed = false;
   try {
     const conf = db
       .prepare('SELECT * FROM order_confirmations WHERE confirmation_id = ?')
@@ -1186,6 +1320,10 @@ export function placeOrder(
           total: number;
           requires_high_value_reconfirm: number;
           used: number;
+          high_value_confirmation_id: string | null;
+          high_value_state: string | null;
+          order_state: string | null;
+          invalidated_by: string | null;
           expires_at: string;
         }
       | undefined;
@@ -1218,6 +1356,7 @@ export function placeOrder(
         409,
       );
     }
+    if (conf.invalidated_by) throw orderChangedError(conf.invalidated_by);
 
     const cart = viewCart(user, params.extra_allergens ?? []);
     if (cart.items.length === 0 || !cart.restaurant_id) {
@@ -1237,33 +1376,50 @@ export function placeOrder(
         422,
       );
     }
-
-    const currentHash = hashCart(cart.restaurant_id, cart.items);
-    if (currentHash !== conf.cart_hash) {
-      throw new CommerceError(
-        'CART_CHANGED',
-        'Your cart changed after preview_order. Call preview_order again before placing the order.',
-        409,
-      );
-    }
-
-    if (cart.pricing.total > HIGH_VALUE_THRESHOLD_INR && !params.high_value_confirmed) {
-      throw new CommerceError(
-        'HIGH_VALUE_RECONFIRM_REQUIRED',
-        `Order total ₹${cart.pricing.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Second explicit confirmation is required (high_value_confirmed: true).`,
-        409,
-        {
-          total: cart.pricing.total,
-          threshold: HIGH_VALUE_THRESHOLD_INR,
-        },
-      );
+    if (!cart.guardrails.deliverable) {
+      throw new CommerceError('OUT_OF_DELIVERY_AREA', cart.guardrails.issues.join(' '), 409);
     }
 
     // Force delivery address strictly from authenticated user's DB profile (immune to injection).
-    const profileRow = db
-      .prepare('SELECT address FROM users WHERE id = ?')
-      .get(user.id) as { address: string } | undefined;
-    const lockedAddress = profileRow?.address || user.address;
+    const lockedAddress = lockedDeliveryAddress(user);
+
+    // Also compare the state itself: this catches what no user write announces, such as a new dish price or offer.
+    const currentState = hashOrderState({
+      user_id: user.id,
+      cart_hash: hashCart(cart.restaurant_id, cart.items),
+      pricing: cart.pricing,
+      address: lockedAddress,
+    });
+    if (currentState !== conf.order_state) throw orderChangedError(null);
+
+    // Above the threshold the first attempt is always refused. The refusal issues an id bound to this user,
+    // cart, total, promo and address, so no single call (or batch of identical calls) can place the order.
+    const isHighValue = cart.pricing.total > HIGH_VALUE_THRESHOLD_INR;
+    if (isHighValue) {
+      const issuedForThisState =
+        conf.high_value_confirmation_id !== null && conf.high_value_state === currentState;
+      if (!issuedForThisState || params.high_value_confirmation_id !== conf.high_value_confirmation_id) {
+        const highValueId = issuedForThisState
+          ? conf.high_value_confirmation_id
+          : generateOpaqueToken('hvc');
+        db.prepare(
+          'UPDATE order_confirmations SET high_value_confirmation_id = ?, high_value_state = ? WHERE confirmation_id = ?',
+        ).run(highValueId, currentState, confirmationId);
+        db.exec('COMMIT;');
+        committed = true;
+        throw new CommerceError(
+          'HIGH_VALUE_RECONFIRM_REQUIRED',
+          `Order total ₹${cart.pricing.total} exceeds ₹${HIGH_VALUE_THRESHOLD_INR}. Not placed yet: ask the user to confirm a second time, then call place_order again with the same confirmation_id and this high_value_confirmation_id.`,
+          409,
+          {
+            total: cart.pricing.total,
+            threshold: HIGH_VALUE_THRESHOLD_INR,
+            delivery_address: lockedAddress,
+            high_value_confirmation_id: highValueId,
+          },
+        );
+      }
+    }
 
     const orderId = `ORD_${Date.now().toString(36).toUpperCase()}_${Math.random().toString(36).slice(2, 6).toUpperCase()}`;
     const safeInstructions = (params.special_instructions ?? '').slice(0, 200);
@@ -1294,7 +1450,7 @@ export function placeOrder(
       lockedAddress,
       cart.eta_minutes ?? 25,
       confirmationId,
-      params.high_value_confirmed ? 1 : 0,
+      isHighValue ? 1 : 0,
       params.payment_method ?? 'UPI_DEMO',
       safeInstructions,
       nowIso,
@@ -1339,6 +1495,7 @@ export function placeOrder(
     );
 
     db.exec('COMMIT;');
+    committed = true;
 
     const order = getOrderById(user, orderId);
     orderEvents.emit('order_update', order);
@@ -1346,7 +1503,7 @@ export function placeOrder(
     orderEvents.emit(`user:${user.id}`, order);
     return order;
   } catch (err) {
-    db.exec('ROLLBACK;');
+    if (!committed) db.exec('ROLLBACK;');
     throw err;
   }
 }
@@ -1377,11 +1534,14 @@ export function hydrateOrderRow(orderRow: Record<string, unknown>): OrderView {
 
   const status = String(orderRow.status) as OrderStatus;
   const eta = Number(orderRow.eta_minutes);
+  // Built from the same two parts as the estimate at checkout: kitchen time, then travel time.
+  const prep = Math.max(0, ...itemRows.map((i) => i.prep_minutes));
+  const travel = Math.min(eta, Math.max(4, eta - prep));
   const remainingMap: Record<OrderStatus, number> = {
     PLACED: eta,
-    ACCEPTED: Math.max(5, Math.round(eta * 0.85)),
-    PREPARING: Math.max(5, Math.round(eta * 0.6)),
-    OUT_FOR_DELIVERY: Math.max(2, Math.round(eta * 0.25)),
+    ACCEPTED: eta,
+    PREPARING: travel + Math.round((eta - travel) / 2),
+    OUT_FOR_DELIVERY: travel,
     DELIVERED: 0,
     CANCELLED: 0,
   };
@@ -1466,10 +1626,13 @@ export function cancelOrder(user: UserProfile, orderId: string, reason = 'Cancel
   const nowIso = new Date(nowMs).toISOString();
   db.exec('BEGIN;');
   try {
-    db.prepare(`
+    const changed = db.prepare(`
       UPDATE orders SET status = 'CANCELLED', updated_at = ?, status_updated_at_ms = ?
-      WHERE id = ? AND user_id = ?
-    `).run(nowIso, nowMs, order.id, user.id);
+      WHERE id = ? AND user_id = ? AND status IN ('PLACED', 'ACCEPTED', 'PREPARING')
+    `).run(nowIso, nowMs, order.id, user.id).changes;
+    if (!changed) {
+      throw new CommerceError('ORDER_CANNOT_CANCEL', `Order ${order.id} just left the kitchen and cannot be cancelled.`, 409);
+    }
     db.prepare(`
       INSERT INTO order_events (order_id, status, note, timestamp)
       VALUES (?, 'CANCELLED', ?, ?)
@@ -1674,7 +1837,6 @@ export function getGroupOrder(code: string): GroupOrderView {
   const subtotal = items.reduce((s, i) => s + i.line_total, 0);
   return {
     code: row.code,
-    host_user_id: row.host_user_id,
     host_name: row.host_name,
     city: row.city,
     restaurant_id: row.restaurant_id,
@@ -1707,6 +1869,9 @@ export function addGroupOrderItem(
       404,
     );
   }
+  if (group.items.length >= 100) {
+    throw new CommerceError('GROUP_FULL', 'This group order already has 100 entries.', 409);
+  }
   const dish = rowToDish(dishRow);
   const now = new Date().toISOString();
   db.prepare(`
@@ -1728,13 +1893,22 @@ export function addGroupOrderItem(
   return getGroupOrder(group.code);
 }
 
-export function importGroupOrderToCart(user: UserProfile, code: string): {
+export function importGroupOrderToCart(user: UserProfile, code: string, replaceCart = false): {
   cart: CartView;
   skipped: Array<{ dish_name: string; participant_name: string; reason: string }>;
 } {
   const group = getGroupOrder(code);
-  if (group.host_user_id !== user.id) {
+  const host = getDb().prepare('SELECT host_user_id FROM group_orders WHERE code = ?').get(group.code) as { host_user_id: string };
+  if (host.host_user_id !== user.id) {
     throw new CommerceError('FORBIDDEN', 'Only the group host can import this group order.', 403);
+  }
+  const current = viewCart(user);
+  if (current.items.length > 0 && !replaceCart) {
+    throw new CommerceError(
+      'CART_NOT_EMPTY',
+      `Your cart already has ${current.item_count} item(s) from ${current.restaurant_name}. Importing the group order replaces them.`,
+      409,
+    );
   }
   const skipped: Array<{ dish_name: string; participant_name: string; reason: string }> = [];
   clearCart(user);

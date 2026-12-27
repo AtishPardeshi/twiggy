@@ -1,13 +1,16 @@
 import { useEffect, useState } from 'react';
-import { Tag } from 'lucide-react';
-import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { Card } from '@/components/ui/card';
-import { Separator } from '@/components/ui/separator';
 import { Skeleton } from '@/components/ui/skeleton';
 import { api } from '../api';
 import type { CartView, OfferRecord } from '../types';
 import { CopyButton } from '../components/Dialogs';
+import { ErrorNote } from '../components/Primitives';
+
+function headline(o: OfferRecord): string {
+  if (o.discount_type === 'percent') return `${o.discount_value}%`;
+  if (o.discount_type === 'flat') return `₹${o.discount_value}`;
+  return 'Free';
+}
 
 export function OffersPage({
   cart,
@@ -44,93 +47,76 @@ export function OffersPage({
     }
   };
 
+  const subtotal = cart?.pricing.subtotal ?? 0;
+  const hasItems = Boolean(cart && cart.items.length > 0);
+
   return (
-    <div className="mx-auto max-w-[960px] space-y-6 px-4 py-6 sm:px-6">
-      <div>
-        <h1 className="text-[26px] font-semibold text-[var(--ink)]">Offers &amp; promo codes</h1>
-        <p className="mt-1 text-[13.5px] text-[var(--ink-muted)]">
-          Verified server-side coupons you can apply during checkout.
-        </p>
-      </div>
+    <div className="mx-auto max-w-[1080px] px-4 pt-7 pb-20 sm:px-6 sm:pt-10">
+      <h1 className="display text-[38px] sm:text-[52px]">Offers</h1>
+      <p className="mt-3 max-w-lg text-[16px] text-ink-muted">
+        {hasItems
+          ? `Your order from ${cart?.restaurant_name} is at ₹${subtotal} before fees. One code per order.`
+          : 'One code per order. Add food first, then come back or type the code at checkout.'}
+        {!hasItems && (
+          <>
+            {' '}
+            <button type="button" onClick={onGoExplore} className="text-link text-ink">
+              Browse restaurants
+            </button>
+          </>
+        )}
+      </p>
 
       {error && (
-        <div role="alert" className="rounded-xl border border-[#f5c2be] bg-danger-soft px-4 py-3 text-[13px] text-danger">
-          {error}
+        <div className="mt-6">
+          <ErrorNote>{error}</ErrorNote>
         </div>
       )}
 
-      {loading ? (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {[1, 2, 3, 4].map((i) => (
-            <Skeleton key={i} className="h-36 w-full rounded-2xl bg-[var(--surface-subtle)]" />
+      <ul className="mt-8 border-t border-ink">
+        {loading &&
+          [1, 2, 3, 4].map((i) => (
+            <li key={i} className="border-b border-border py-6" aria-hidden="true">
+              <Skeleton className="h-14 w-full bg-surface-subtle" />
+            </li>
           ))}
-        </div>
-      ) : (
-        <div className="grid gap-4 sm:grid-cols-2">
-          {offers.map((offer) => {
-            const isApplied = cart?.pricing.promo_code === offer.code;
-            const eligible = (cart?.pricing.subtotal ?? 0) >= offer.min_order;
-            return (
-              <Card
-                key={offer.code}
-                className="justify-between gap-0 rounded-2xl border border-[var(--border)] bg-[var(--surface)] p-5 ring-0"
-              >
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <Badge
-                      variant="outline"
-                      className="font-mono-num h-7 gap-1.5 rounded-lg border-transparent bg-primary-soft px-2.5 text-[12px] font-semibold text-primary"
-                    >
-                      <Tag className="h-3.5 w-3.5" aria-hidden="true" />
-                      {offer.code}
-                    </Badge>
-                    <CopyButton text={offer.code} ariaLabel={`Copy promo code ${offer.code}`} />
-                  </div>
-                  <h2 className="mt-3 text-[18px] font-semibold text-[var(--ink)]">{offer.title}</h2>
-                  <p className="mt-1 text-[13px] leading-relaxed text-[var(--ink-muted)]">{offer.description}</p>
-                </div>
-
-                <div>
-                  <Separator className="mt-4 mb-3" />
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-mono-num text-[11.5px] text-[var(--ink-subtle)]">
-                      Min order ₹{offer.min_order}
-                    </span>
-                    {!cart || cart.items.length === 0 ? (
-                      <Button
-                        type="button"
-                        variant="outline"
-                        size="sm"
-                        onClick={onGoExplore}
-                        className="h-8 border-[var(--border-strong)] px-3 text-[12px] font-semibold"
-                      >
-                        Browse food
-                      </Button>
-                    ) : (
-                      <Button
-                        type="button"
-                        variant={isApplied ? 'secondary' : eligible ? 'default' : 'outline'}
-                        size="sm"
-                        disabled={isApplied || applying === offer.code}
-                        onClick={() => handleApply(offer.code)}
-                        className={`h-8 px-3.5 text-[12px] font-semibold ${
-                          isApplied
-                            ? 'bg-veg-soft text-veg hover:bg-veg-soft'
-                            : eligible
-                              ? ''
-                              : 'border-[var(--border-strong)] text-[var(--ink-muted)]'
-                        }`}
-                      >
-                        {isApplied ? 'Applied' : applying === offer.code ? 'Applying…' : 'Apply'}
-                      </Button>
-                    )}
-                  </div>
-                </div>
-              </Card>
-            );
-          })}
-        </div>
-      )}
+        {offers.map((offer) => {
+          const isApplied = cart?.pricing.promo_code === offer.code;
+          const short = offer.min_order - subtotal;
+          return (
+            <li
+              key={offer.code}
+              className="grid grid-cols-[96px_minmax(0,1fr)] items-start gap-x-4 gap-y-3 border-b border-border py-6 sm:items-center sm:gap-x-8 sm:grid-cols-[150px_minmax(0,1fr)_auto]"
+            >
+              <p className="display text-[44px] text-primary sm:text-[64px]">{headline(offer)}</p>
+              <div>
+                <h2 className="text-[19px] font-semibold">{offer.title}</h2>
+                <p className="mt-0.5 text-[15px] text-ink-muted">{offer.description}</p>
+                {hasItems && !isApplied && short > 0 && (
+                  <p className="mt-1 text-[15px] font-medium">Add ₹{short} more to use this.</p>
+                )}
+              </div>
+              <div className="col-start-2 flex items-center gap-2 sm:col-start-3 sm:justify-end">
+                <code className="flex h-9 items-center border border-dashed border-ink-subtle px-3 text-[14px] font-semibold tracking-wide">
+                  {offer.code}
+                </code>
+                {hasItems && (short <= 0 || isApplied) ? (
+                  <Button
+                    type="button"
+                    disabled={isApplied || applying === offer.code}
+                    onClick={() => handleApply(offer.code)}
+                    className="h-9 min-w-20 px-4 text-[15px] font-semibold"
+                  >
+                    {isApplied ? 'Applied' : applying === offer.code ? 'Applying' : 'Apply'}
+                  </Button>
+                ) : (
+                  <CopyButton text={offer.code} ariaLabel={`Copy promo code ${offer.code}`} />
+                )}
+              </div>
+            </li>
+          );
+        })}
+      </ul>
     </div>
   );
 }

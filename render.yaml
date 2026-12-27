@@ -1,0 +1,31 @@
+# One way to host Twiggy: a single Node web service with a disk for its SQLite database. See docs/DEPLOYMENT.md.
+services:
+  - type: web
+    name: twiggy-genie
+    runtime: node
+    plan: starter # disks are not available on the free plan
+    buildCommand: npm ci --include=dev && npm run build
+    # Not "npm start": npm would report every stop as a failure.
+    startCommand: node dist-server/index.js
+    healthCheckPath: /api/health
+    autoDeploy: false
+    envVars:
+      - key: NODE_VERSION
+        value: "22"
+      - key: NODE_ENV
+        value: production
+      - key: DATABASE_PATH
+        value: /var/data/twiggy.db
+      - key: TRUST_PROXY
+        value: "1"
+      # Optional. Values are entered in the dashboard, never here.
+      - key: GROQ_API_KEY
+        sync: false
+      - key: GROQ_MODEL
+        value: openai/gpt-oss-120b
+      - key: GOOGLE_CLIENT_ID
+        sync: false
+    disk:
+      name: twiggy-data
+      mountPath: /var/data
+      sizeGB: 1
